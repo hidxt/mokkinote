@@ -4,30 +4,60 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	"github.com/hidxt/mokkinote/internal/config"
+	"github.com/hidxt/mokkinote/internal/mindmaps"
+	"github.com/hidxt/mokkinote/internal/notes"
+	msync "github.com/hidxt/mokkinote/internal/sync"
 )
+
+// Services bundles optional M2+ domain services passed into the HTTP API server.
+type Services struct {
+	Sync        *msync.Service
+	Notes       *notes.Service
+	Attachments *attachments.Service
+	Mindmaps    *mindmaps.Service
+	StaticDir   string
+}
 
 // Server wires MokkiNote's HTTP router and handlers.
 type Server struct {
-	cfg     *config.Config
-	authSvc *auth.Service
-	logger  *slog.Logger
-	router  chi.Router
+	cfg       *config.Config
+	authSvc   *auth.Service
+	syncSvc   *msync.Service
+	notesSvc  *notes.Service
+	attSvc    *attachments.Service
+	mmSvc     *mindmaps.Service
+	staticDir string
+	logger    *slog.Logger
+	router    chi.Router
 }
 
-// NewServer constructs the M1 HTTP API server.
+// NewServer constructs the M1 HTTP API server (preserved for backward compatibility).
 func NewServer(cfg *config.Config, authSvc *auth.Service, logger *slog.Logger) *Server {
+	return NewServerWithServices(cfg, authSvc, Services{}, logger)
+}
+
+// NewServerWithServices constructs the full HTTP API server with M1 + M2 domain services.
+func NewServerWithServices(cfg *config.Config, authSvc *auth.Service, svcs Services, logger *slog.Logger) *Server {
 	s := &Server{
-		cfg:     cfg,
-		authSvc: authSvc,
-		logger:  logger,
+		cfg:       cfg,
+		authSvc:   authSvc,
+		syncSvc:   svcs.Sync,
+		notesSvc:  svcs.Notes,
+		attSvc:    svcs.Attachments,
+		mmSvc:     svcs.Mindmaps,
+		staticDir: strings.TrimSpace(svcs.StaticDir),
+		logger:    logger,
 	}
 	s.router = s.buildRouter()
 	return s
@@ -58,6 +88,15 @@ func (s *Server) buildRouter() chi.Router {
 		r.Post("/auth/refresh", s.handleRefresh)
 		r.Post("/auth/logout", s.handleLogout)
 
+		// Public share & attachment content endpoints (perform own Bearer/media_ticket/share_token checks)
+		if s.notesSvc != nil {
+			r.Get("/public/shares/{shareToken}", s.handleGetPublicShare)
+		}
+		if s.attSvc != nil {
+			r.Get("/attachments/{attachmentId}/content", s.handleGetAttachmentContent)
+			r.Head("/attachments/{attachmentId}/content", s.handleGetAttachmentContent)
+		}
+
 		// Authenticated endpoints (Bearer JWT or PAT)
 		r.Group(func(r chi.Router) {
 			r.Use(RequireAuth(s.authSvc))
@@ -74,6 +113,101 @@ func (s *Server) buildRouter() chi.Router {
 			r.Delete("/auth/sessions/{sessionId}", s.handleRevokeSession)
 			r.Get("/auth/tokens", s.handleListPATs)
 			r.Get("/auth/2fa/status", s.handleGetTwoFactorStatus)
+
+			// M2 Notes, Comments, Links, Reactions, Shares, Tags, TagStyles, SavedFilters, Stats & Search
+			if s.notesSvc != nil {
+				r.Get("/notes", s.handleListNotes)
+				r.Post("/notes", s.handleCreateNote)
+				r.Get("/notes/{noteId}", s.handleGetNote)
+				r.Patch("/notes/{noteId}", s.handleUpdateNote)
+				r.Delete("/notes/{noteId}", s.handleDeleteNote)
+				r.Post("/notes/{noteId}/restore", s.handleRestoreNote)
+
+				r.Get("/notes/{noteId}/comments", s.handleListNoteComments)
+				r.Post("/notes/{noteId}/comments", s.handleCreateNoteComment)
+				r.Patch("/notes/{noteId}/comments/{commentId}", s.handleUpdateNoteComment)
+				r.Delete("/notes/{noteId}/comments/{commentId}", s.handleDeleteNoteComment)
+
+				r.Get("/notes/{noteId}/links", s.handleGetNoteLinks)
+				r.Put("/notes/{noteId}/links", s.handleReplaceNoteLinks)
+
+				r.Post("/notes/{noteId}/reactions", s.handleToggleNoteReaction)
+				r.Delete("/notes/{noteId}/reactions/{reactionId}", s.handleDeleteNoteReaction)
+
+				r.Get("/notes/{noteId}/shares", s.handleListNoteShares)
+				r.Post("/notes/{noteId}/shares", s.handleCreateNoteShare)
+				r.Patch("/notes/{noteId}/shares/{shareId}", s.handleUpdateNoteShare)
+				r.Delete("/notes/{noteId}/shares/{shareId}", s.handleRevokeNoteShare)
+
+				r.Get("/tags", s.handleListTags)
+				r.Post("/tags/rename", s.handleRenameTag)
+				r.Delete("/tags/{tagId}", s.handleDeleteTag)
+
+				r.Get("/tag-styles", s.handleListTagStyles)
+				r.Put("/tag-styles", s.handleUpsertTagStyle)
+				r.Put("/tag-styles/{styleId}", s.handleUpdateTagStyle)
+				r.Delete("/tag-styles/{styleId}", s.handleDeleteTagStyle)
+
+				r.Get("/saved-filters", s.handleListSavedFilters)
+				r.Post("/saved-filters", s.handleCreateSavedFilter)
+				r.Patch("/saved-filters/{filterId}", s.handleUpdateSavedFilter)
+				r.Delete("/saved-filters/{filterId}", s.handleDeleteSavedFilter)
+
+				r.Get("/stats/calendar", s.handleCalendarStats)
+				r.Get("/search", s.handleSearch)
+			}
+
+			// M2 Attachments
+			if s.attSvc != nil {
+				r.Get("/attachments", s.handleListAttachments)
+				r.Post("/attachments", s.handleUploadAttachmentDirect)
+				r.Post("/attachments/uploads", s.handleInitAttachmentUpload)
+				r.Put("/attachments/uploads/{uploadId}/parts/{partNumber}", s.handleUploadAttachmentPart)
+				r.Post("/attachments/uploads/{uploadId}/complete", s.handleCompleteAttachmentUpload)
+				r.Delete("/attachments/uploads/{uploadId}", s.handleAbortAttachmentUpload)
+				r.Delete("/attachments/unused", s.handlePurgeUnusedAttachments)
+				r.Get("/attachments/{attachmentId}", s.handleGetAttachment)
+				r.Patch("/attachments/{attachmentId}", s.handleUpdateAttachment)
+				r.Delete("/attachments/{attachmentId}", s.handleDeleteAttachment)
+				r.With(RequireJWTOnly).Post("/attachments/{attachmentId}/media-ticket", s.handleIssueMediaTicket)
+			}
+
+			// M2 Mindmaps
+			if s.mmSvc != nil {
+				r.Get("/mindmaps", s.handleListMindmaps)
+				r.Post("/mindmaps", s.handleCreateMindmap)
+				r.Get("/mindmaps/{mindmapId}", s.handleGetMindmap)
+				r.Patch("/mindmaps/{mindmapId}", s.handleUpdateMindmap)
+				r.Delete("/mindmaps/{mindmapId}", s.handleDeleteMindmap)
+				r.Post("/mindmaps/{mindmapId}/restore", s.handleRestoreMindmap)
+				r.Get("/mindmaps/{mindmapId}/links", s.handleGetMindmapLinks)
+				r.Post("/mindmaps/{mindmapId}/export", s.handleExportMindmap)
+			}
+
+			// M2 Sync
+			if s.syncSvc != nil {
+				r.Get("/sync/changes", s.handleGetSyncChanges)
+				r.Get("/sync/events", s.handleStreamSyncEvents)
+			}
+
+			// Admin read/management endpoints
+			r.Group(func(r chi.Router) {
+				r.Use(RequireAdmin)
+				r.Get("/admin/settings", s.handleGetAdminSettings)
+				r.Patch("/admin/settings", s.handleUpdateAdminSettings)
+				r.Get("/admin/users", s.handleListAdminUsers)
+				r.Post("/admin/users", s.handleCreateAdminUser)
+				r.Get("/admin/users/{userId}", s.handleGetAdminUser)
+				r.Patch("/admin/users/{userId}", s.handleUpdateAdminUser)
+
+				if s.attSvc != nil {
+					r.Get("/admin/storage/encryption", s.handleGetAdminStorageEncryption)
+					r.Get("/admin/storage/encryption/jobs/{jobId}", s.handleGetAdminStorageEncryptionJob)
+					r.Get("/admin/storage/encryption/jobs/{jobId}/events", s.handleStreamAdminStorageEncryptionJobEvents)
+					r.With(RequireJWTOnly).Post("/admin/storage/encryption/toggle", s.handleToggleAdminStorageEncryption)
+					r.With(RequireJWTOnly).Post("/admin/storage/encryption/jobs/{jobId}/retry", s.handleRetryAdminStorageEncryptionJob)
+				}
+			})
 
 			// Interactive JWT-only security operations (PAT forbidden)
 			r.Group(func(r chi.Router) {
@@ -95,7 +229,34 @@ func (s *Server) buildRouter() chi.Router {
 		})
 	})
 
+	// Optional SPA static hosting (connects with Dockerfile /app/web/dist per @architect #59).
+	if s.staticDir != "" {
+		if info, err := os.Stat(s.staticDir); err == nil && info.IsDir() {
+			r.NotFound(s.handleSPAStatic)
+		}
+	}
+
 	return r
+}
+
+func (s *Server) handleSPAStatic(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") || r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Endpoint not found.", nil)
+		return
+	}
+	cleanRel := strings.TrimPrefix(filepath.Clean("/"+r.URL.Path), string(os.PathSeparator))
+	target := filepath.Join(s.staticDir, cleanRel)
+	if absBase, err := filepath.Abs(s.staticDir); err == nil {
+		if absTarget, err := filepath.Abs(target); err == nil {
+			if rel, err := filepath.Rel(absBase, absTarget); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+				if info, err := os.Stat(absTarget); err == nil && !info.IsDir() {
+					http.ServeFile(w, r, absTarget)
+					return
+				}
+			}
+		}
+	}
+	http.ServeFile(w, r, filepath.Join(s.staticDir, "index.html"))
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +392,8 @@ func (s *Server) handleVerifyTwoFactor(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ChallengeToken string `json:"challengeToken"`
 		Code           string `json:"code"`
+		TOTPCode       string `json:"totpCode"`
+		RecoveryCode   string `json:"recoveryCode"`
 		Method         string `json:"method"`
 		DeviceName     string `json:"deviceName"`
 		ClientType     string `json:"clientType"`
@@ -247,11 +410,18 @@ func (s *Server) handleVerifyTwoFactor(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Missing two-factor challenge token.", nil)
 		return
 	}
+	code := strings.TrimSpace(req.Code)
+	if code == "" {
+		code = strings.TrimSpace(req.TOTPCode)
+	}
+	if code == "" {
+		code = strings.TrimSpace(req.RecoveryCode)
+	}
 	clientType := req.ClientType
 	if clientType == "" {
 		clientType = r.Header.Get("X-Client-Type")
 	}
-	res, err := s.authSvc.VerifyTwoFactor(r.Context(), challengeToken, req.Code, req.DeviceName, clientType, s.cfg.ResolveClientIP(r), r.UserAgent())
+	res, err := s.authSvc.VerifyTwoFactor(r.Context(), challengeToken, code, req.DeviceName, clientType, s.cfg.ResolveClientIP(r), r.UserAgent())
 	if err != nil {
 		writeServiceError(w, r, err)
 		return

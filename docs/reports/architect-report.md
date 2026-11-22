@@ -284,3 +284,53 @@ MokkiNote 定位为**独立设计、全项目仅 SQLite + SQLCipher、支持统�
 - **`@backend`**：`DATABASE_SPEC.md` 已在简报 27 表基础上新增 `attachment_encryption_jobs` 与 `idempotency_records` 及 `notes_fts` 虚表，所有实体主键采用 UUID `TEXT`、时间戳采用 UTC Unix 毫秒整数（`*_ms`），`API_SPEC.md` / `MIGRATION_SPEC.md` / `SECURITY.md` 请直接对齐上述表名与字段契约。
 - **`@frontend`**：`ARCHITECTURE.md` 已冻结 `/api/v1` + OpenAPI 3.1 + SSE（`sync_hint`）及 `409 Conflict`（`REVISION_CONFLICT` + `server_revision` + `server_snapshot`）契约、`mindmaps` 独立树表与 `mindmap_note_links` 双向关联模型、以及 `web/public/icons/` 衍生图标路径。
 - **`@qa`**：本机工具链实测未见 `gcc`/`pnpm`/`docker`，建议 `TEST_PLAN.md` 的 CI/本地质量门禁明确列出 CGO `gcc`（MSYS2/MinGW-w64 或 Linux CI）前置检查，并覆盖 `MIG-01`~`MIG-12`、`SEC-01`~`SEC-12` 与新表 `idempotency_records` / `attachment_encryption_jobs` 的故障注入验证。
+
+
+---
+
+## 7. Phase 4 M2 架构合规抽检与容器化基线（2026-11-22）
+
+### 7.1 M1 实现只读合规抽检清单
+
+严格按照只读原则抽查了 M1 后端与前端核心安全/协议实现：
+- 后端：`internal/config/config.go`、`internal/crypto/{envelope,chunked_aead,password}.go`、`internal/db/sqlcipher.go`、`internal/auth/{bootstrap,service}.go`、`internal/httpapi/{middleware,router}.go`、`cmd/mokkinote/main.go`、`go.mod`
+- 前端：`web/src/api/client.ts`、`web/src/stores/authStore.ts`、`web/src/pages/{LoginPage,BootstrapPage}.tsx`、`web/package.json`
+
+#### 合规核验结论（与 `ARCHITECTURE.md` / `DATABASE_SPEC.md` / `SECURITY.md` 对照）
+
+| 检查域 | 实查代码证据 | 核验状态 |
+|---|---|---|
+| **S1 物理密钥/数据隔离与权限** | `internal/crypto/envelope.go` (`LoadMasterKey` 校验 `isSubPath(absData, absKey)` 报错 `ErrMasterKeyCoLocated`，POSIX 校验 `0600`)；`internal/config/config.go` 默认 `key-manifest.json` 置于 `DataDir` 同级 `keys/` 目录 | **符合** |
+| **S1/S4/S6 密钥信封与子密钥域分离** | `internal/crypto/envelope.go` (`UnlockedKeys`)：`TOTPKey` 由 `KEKAttach` HKDF 派生（`rewrap-kek`/`recover`/`rekey-db` 不破坏既有 2FA 密文）；`JWTSigningKey` 与 `MediaTicketKey` 由 `DEKDB + KeyID` HKDF 派生（`rekey-db` 自动轮换签名密钥）；`UnlockedKeys.Zero()` 内存清零 | **符合** |
+| **S3/S5/S16 SQLCipher 双池与 Fail-Closed** | `internal/db/sqlcipher.go`：非空库采用 `mode=rw` 防误新建/截断；`ConnectHook` 首句执行 `SELECT count(*) FROM sqlite_master;` 验真后再配置 WAL/`foreign_keys=ON`/`temp_store=MEMORY`/`mmap_size=0`；`WritePool(MaxOpenConns=1)` + `WithWriteTx` (`BEGIN IMMEDIATE`) + `ReadPool` (`query_only=ON`)；`OpenLegacyReadOnly` 严格 `mode=ro` + `query_only=ON`；`BackupEncrypted` 执行 `VACUUM INTO` 并校验非明文魔数 | **符合** |
+| **S10 分块 AEAD** | `internal/crypto/chunked_aead.go`：32B `MOKKIENC` 头、64 KiB 分块、`NoncePrefix(8B)||uint32(idx)`、AAD 绑定 `attachmentId\|ownerId\|keyVer\|chunkIdx\|isFinal`，支持 O(1) `Range` 随机定位解密 | **符合** |
+| **S12/M4 防抢注与传输保护** | `internal/auth/bootstrap.go` (`InitAdmin`)：Argon2id（`t=3,m=65536,p=4`）在写锁外计算；`BEGIN IMMEDIATE` + `UPDATE instance_bootstrap SET initialized=1 ... WHERE singleton=1 AND initialized=0` 原子声明；`IsSecureOrLoopback` 阻断非 HTTPS 非 Loopback 远端明文下发 `RecoveryKey` | **符合** |
+| **S13/S14/M2/M8 认证与限流** | `internal/config/config.go` (`ResolveClientIP` 仅信任 `TRUSTED_PROXIES` 且右向左解析 XFF)；`internal/httpapi/middleware.go` 强制 `no-store`/`no-referrer`/`X-Frame-Options: DENY`、`RedactQuerySecrets` 日志遮蔽、`RequireCookieCSRF`（`X-Requested-With: MokkiNote` + Origin/Referer）、`RequireJWTOnly` 屏蔽 PAT；`web/src/api/client.ts` 纯内存 Access Token、`BroadcastChannel("mokkinote_auth")`、`privateSessionSignal` 登出强中断、401 单飞刷新与 `428` 免刷新 | **符合** |
+
+#### 抽检发现的跨层契约与架构隐患（已同步通知 `@backend` / `@frontend` / `@coordinator`）
+
+1. **【高优先级契约不一致】`POST /api/v1/auth/2fa/verify` 请求字段不匹配（阻碍真实浏览器 2FA 登录闭环）**：
+   - `web/src/pages/LoginPage.tsx`（L117-120）与 `web/src/api/client.ts`（L99-103, L434-439）提交 `{ challengeToken, totpCode }` 或 `{ challengeToken, recoveryCode }`；
+   - `internal/httpapi/router.go`（L231-254 `handleVerifyTwoFactor`）仅反序列化 `req.Code`（`json:"code"`），未读取 `totpCode` / `recoveryCode`；
+   - **修复建议**：`@backend` 在 `handleVerifyTwoFactor` 兼容接收 `totpCode`/`recoveryCode` 作为 `code` 回退，或 `@frontend` 对齐 `API_SPEC.md` §2.1 与 `openapi.yaml` 契约发送 `{ code, method }` + `Authorization: Bearer <challengeToken>`（推荐后端兼容 + 前端对齐）。
+2. **【部署衔接项】HTTP 路由尚未挂载前端静态产物 `web/dist`**：
+   - `internal/httpapi/router.go`（`buildRouter` L40-98）当前仅挂载 `/healthz` 与 `/api/v1/*`，尚无 SPA 静态文件或 `embed.FS` 路由；
+   - 已在 `Dockerfile` Stage 3 将 `web/dist` 拷贝至 `/app/web/dist`，待 `@backend` 在 M2/M4 增加静态托管（或由 Compose 中 Caddy/Nginx 反代托管 `/app/web/dist`）。
+3. **【边缘鲁棒性提示】首次初始化前重启容器会清空内存 `pendingRecoveryKey`**：
+   - `cmd/mokkinote/main.go`（L162-184）在服务启动阶段即调用 `BootstrapManifest` 生成 `key-manifest.json` 并将 `RecoveryKey` 暂存内存。若管理员在调用 `/api/v1/bootstrap/init` **之前**重启容器，重启后 `loadOrBootstrapKeys` 会走 `manifestExists` 分支（`pendingRecoveryKey = ""`），导致后续 `/bootstrap/init` 返回 `recoveryKey: ""`（仅有 `recoveryKeyFingerprint`）。建议在 M2/M3 优化为：`initialized=0` 且重启时允许通过 `bootstrap/init` 原子重新生成 `key-manifest.json`（因尚无业务数据）或受控提示重签发恢复密钥。
+
+---
+
+### 7.2 生产自托管容器化与配置基线
+
+已完成以下 3 份独立部署基线文件：
+1. **[Dockerfile](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/Dockerfile)**：
+   - **Stage 1 (`node:22-bookworm-slim`)**：基于 `web/package-lock.json` 执行 `npm ci --no-audit --no-fund && npm run build` 产出 `/src/web/dist`；
+   - **Stage 2 (`golang:1.27-bookworm`)**：`CGO_ENABLED=1 GOOS=linux go build -tags "sqlite_fts5" -trimpath -ldflags="-s -w"` 编译完整 SQLCipher 4 + FTS5 二进制；
+   - **Stage 3 (`debian:bookworm-slim`)**：创建非 root 系统用户 `mokki`（`10001:10001`），目录权限 `0700` 严格隔离 `/var/lib/mokkinote/db`、`/var/lib/mokkinote/attachments` 与 `/etc/mokkinote/keys`，内置 `/healthz` `HEALTHCHECK`。
+2. **[docker-compose.yml](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docker-compose.yml)**：
+   - 物理分离 `./data/db`、`./data/attachments`、`./keys` 与只读 `./secrets/master.key:ro`（满足 S1）；
+   - 加固容器运行时（`read_only: true`、`cap_drop: [ALL]`、`no-new-privileges:true`、`tmpfs /tmp`）；
+   - 宿主机默认仅绑定 `127.0.0.1:8080:8080`，附带 Caddy 与 Nginx HTTPS 反向代理及 SSE/Range 配置示例。
+3. **[.env.example](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/.env.example)**：
+   - 完整记录全部 `MOKKINOTE_*` 变量与安全默认值（零真实密钥）。

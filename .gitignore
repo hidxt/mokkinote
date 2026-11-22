@@ -36,9 +36,9 @@
 
 # Build & tool caches
 *.exe
-/dist/
-/build/
-/bin/
+dist/
+build/
+bin/
 node_modules/
 coverage/
 .vite/

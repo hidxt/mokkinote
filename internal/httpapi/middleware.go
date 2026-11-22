@@ -94,6 +94,16 @@ func (sr *statusRecorder) WriteHeader(code int) {
 	sr.ResponseWriter.WriteHeader(code)
 }
 
+func (sr *statusRecorder) Flush() {
+	if fl, ok := sr.ResponseWriter.(http.Flusher); ok {
+		fl.Flush()
+	}
+}
+
+func (sr *statusRecorder) Unwrap() http.ResponseWriter {
+	return sr.ResponseWriter
+}
+
 // AccessLoggerMiddleware logs structured HTTP request metadata with sensitive query params redacted.
 func AccessLoggerMiddleware(logger *slog.Logger, cfg *config.Config) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

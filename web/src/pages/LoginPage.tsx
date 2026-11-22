@@ -116,7 +116,8 @@ export function LoginPage() {
     try {
       const res = await apiClient.auth.verifyTwoFactor({
         challengeToken: challenge.challengeToken,
-        ...(useRecoveryCode ? { recoveryCode: code } : { totpCode: code }),
+        code,
+        method: useRecoveryCode ? "recovery_code" : "totp",
       });
       setAuthenticatedSession({
         user: res.data.user,

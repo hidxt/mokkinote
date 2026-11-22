@@ -1,0 +1,105 @@
+# MokkiNote Self-Hosted Production Compose Baseline
+#
+# Pre-start checklist (SECURITY.md S1 physical key/data separation):
+#   1. Copy .env.example to .env and adjust timezone / origin / proxy settings.
+#   2. Create host directories with strict permissions:
+#        mkdir -p ./data/db ./data/attachments ./keys ./secrets
+#        openssl rand -hex 32 > ./secrets/master.key
+#        chmod 0600 ./secrets/master.key
+#        chown -R 10001:10001 ./data ./keys
+#        chown 10001:10001 ./secrets/master.key && chmod 0400 ./secrets/master.key
+#   3. Keep ./secrets/master.key and ./keys PHYSICALLY SEPARATE from ./data/db
+#      and NEVER include ./secrets or ./keys in database backups.
+
+services:
+  mokkinote:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mokkinote:latest
+    container_name: mokkinote
+    restart: unless-stopped
+    environment:
+      # Listen on all container interfaces while publishing ONLY to host loopback below.
+      MOKKINOTE_ADDR: "0.0.0.0:8080"
+      MOKKINOTE_DATA_DIR: "/var/lib/mokkinote/db"
+      MOKKINOTE_DB_PATH: "/var/lib/mokkinote/db/mokkinote.db"
+      MOKKINOTE_MANIFEST_PATH: "/etc/mokkinote/keys/key-manifest.json"
+      MOKKINOTE_MASTER_KEY_FILE: "/run/secrets/master.key"
+      MOKKINOTE_TIMEZONE: "${MOKKINOTE_TIMEZONE:-Asia/Shanghai}"
+      MOKKINOTE_HTTPS: "${MOKKINOTE_HTTPS:-false}"
+      MOKKINOTE_TRUSTED_PROXIES: "${MOKKINOTE_TRUSTED_PROXIES:-}"
+      MOKKINOTE_INSTANCE_ORIGIN: "${MOKKINOTE_INSTANCE_ORIGIN:-http://127.0.0.1:8080}"
+      MOKKINOTE_SETUP_TOKEN: "${MOKKINOTE_SETUP_TOKEN:-}"
+    ports:
+      # Default bind to host loopback only; terminate TLS via Caddy/Nginx reverse proxy.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Isolated database volume (SQLCipher .db, -wal, -shm, encrypted backups)
+      - ./data/db:/var/lib/mokkinote/db:rw
+      # Isolated attachment blob volume
+      - ./data/attachments:/var/lib/mokkinote/attachments:rw
+      # Isolated key-manifest directory (must remain outside MOKKINOTE_DATA_DIR;
+      # may be switched to :ro after initial bootstrap if no in-container rekey is run)
+      - ./keys:/etc/mokkinote/keys:rw
+      # Read-only master key (KEK_master); strictly outside DB data dir per S1
+      - ./secrets/master.key:/run/secrets/master.key:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ----------------------------------------------------------------------------
+  # Optional HTTPS Reverse Proxy Examples (Uncomment Caddy OR Nginx below)
+  # Ensure MOKKINOTE_TRUSTED_PROXIES includes the Docker bridge subnet (e.g., 172.16.0.0/12),
+  # MOKKINOTE_HTTPS=true, and MOKKINOTE_INSTANCE_ORIGIN=https://notes.example.com.
+  # ----------------------------------------------------------------------------
+  # caddy:
+  #   image: caddy:2-alpine
+  #   container_name: mokkinote-caddy
+  #   restart: unless-stopped
+  #   depends_on:
+  #     mokkinote:
+  #       condition: service_healthy
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #
+  # Example Caddyfile:
+  #   notes.example.com {
+  #     encode zstd gzip
+  #     reverse_proxy mokkinote:8080 {
+  #       flush_interval -1
+  #     }
+  #   }
+  #
+  # Example Nginx server block (preserve SSE streaming & Range downloads):
+  #   server {
+  #     listen 443 ssl http2;
+  #     server_name notes.example.com;
+  #     client_max_body_size 64m;
+  #
+  #     location / {
+  #       proxy_pass http://127.0.0.1:8080;
+  #       proxy_http_version 1.1;
+  #       proxy_set_header Host $host;
+  #       proxy_set_header X-Real-IP $remote_addr;
+  #       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  #       proxy_set_header X-Forwarded-Proto $scheme;
+  #       proxy_buffering off;
+  #       proxy_read_timeout 3600s;
+  #     }
+  #   }

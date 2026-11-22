@@ -10,19 +10,25 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	mrypto "github.com/hidxt/mokkinote/internal/crypto"
+	"github.com/hidxt/mokkinote/internal/mindmaps"
+	"github.com/hidxt/mokkinote/internal/notes"
+	msync "github.com/hidxt/mokkinote/internal/sync"
 )
 
 const (
-	RefreshCookieName  = "mokki_refresh"
-	RefreshCookiePath  = "/api/v1/auth"
-	MaxJSONBodyBytes   = 1 << 20 // 1 MiB for M1 JSON auth/preferences endpoints
+	RefreshCookieName = "mokki_refresh"
+	RefreshCookiePath = "/api/v1/auth"
+	MaxJSONBodyBytes  = 4 << 20 // 4 MiB ceiling for JSON payloads (mindmap tree cap is 2 MiB)
 )
 
 type metaEnvelope struct {
-	RequestID  string `json:"requestId"`
-	ServerTime string `json:"serverTime"`
+	RequestID  string  `json:"requestId"`
+	ServerTime string  `json:"serverTime"`
+	NextCursor *string `json:"nextCursor,omitempty"`
+	HasMore    *bool   `json:"hasMore,omitempty"`
 }
 
 type dataEnvelope struct {
@@ -49,6 +55,21 @@ func writeJSON(w http.ResponseWriter, r *http.Request, status int, data any) {
 		Meta: metaEnvelope{
 			RequestID:  RequestIDFromContext(r.Context()),
 			ServerTime: time.Now().UTC().Format(time.RFC3339Nano),
+		},
+	})
+}
+
+func writeListJSON(w http.ResponseWriter, r *http.Request, items any, hasMore bool, nextCursor *string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	hm := hasMore
+	_ = json.NewEncoder(w).Encode(dataEnvelope{
+		Data: map[string]any{"items": items},
+		Meta: metaEnvelope{
+			RequestID:  RequestIDFromContext(r.Context()),
+			ServerTime: time.Now().UTC().Format(time.RFC3339Nano),
+			NextCursor: nextCursor,
+			HasMore:    &hm,
 		},
 	})
 }
@@ -111,6 +132,20 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, auth.ErrBootstrapLocked):
 		writeError(w, r, http.StatusGone, "BOOTSTRAP_LOCKED", "Instance is already initialized.", nil)
+	case errors.Is(err, msync.ErrSyncCursorExpired):
+		writeError(w, r, http.StatusGone, "SYNC_CURSOR_EXPIRED", err.Error(), nil)
+	case errors.Is(err, attachments.ErrOperationInProgress):
+		writeError(w, r, http.StatusConflict, "OPERATION_IN_PROGRESS", err.Error(), nil)
+	case errors.Is(err, attachments.ErrStorageMigrating):
+		writeError(w, r, http.StatusServiceUnavailable, "STORAGE_MIGRATING", err.Error(), nil)
+	case errors.Is(err, msync.ErrIdempotencyConflict), errors.Is(err, auth.ErrAlreadyExists):
+		writeError(w, r, http.StatusConflict, "ALREADY_EXISTS", err.Error(), nil)
+	case errors.Is(err, notes.ErrPayloadTooLarge), errors.Is(err, attachments.ErrPayloadTooLarge), errors.Is(err, mindmaps.ErrPayloadTooLarge):
+		writeError(w, r, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", err.Error(), nil)
+	case errors.Is(err, mindmaps.ErrInvalidTree), errors.Is(err, attachments.ErrChecksumMismatch):
+		writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error(), nil)
+	case errors.Is(err, attachments.ErrInvalidFilename):
+		writeError(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error(), nil)
 	case errors.Is(err, auth.ErrInvalidSetupToken):
 		writeError(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid or expired setup token.", nil)
 	case errors.Is(err, auth.ErrInsecureTransport):

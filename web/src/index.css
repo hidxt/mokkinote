@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
+@import "./styles/components.css";
 
 @theme inline {
   --color-background: var(--background);
@@ -59,7 +60,6 @@
   }
 }
 
-/* Safe area helpers for mobile notches and home indicators */
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -68,7 +68,46 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Mutual exclusion: hide mobile bottom tabbar when virtual keyboard/editor is active */
-:root[data-keyboard-open="true"] [data-testid="app-mobile-tabbar"] {
+:root[data-keyboard-open="true"] [data-testid="app-mobile-tabbar"],
+:root.mokki-keyboard-open [data-testid="app-mobile-tabbar"],
+.mokki-keyboard-open .mokki-bottom-tabs {
   display: none;
+}
+
+/* CodeMirror 6 surface integration with OKLCH theme tokens */
+.cm-editor {
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+.cm-scroller {
+  font-family: var(--font-mono);
+}
+
+.cm-content {
+  caret-color: var(--primary);
+  padding: 10px 0;
+}
+
+.cm-cursor {
+  border-left-color: var(--primary);
+}
+
+.cm-selectionBackground {
+  background-color: color-mix(in oklch, var(--primary) 24%, transparent) !important;
+}
+
+.cm-tooltip-autocomplete {
+  background-color: var(--glass-l3-bg, var(--popover)) !important;
+  border: 1px solid var(--glass-l3-border, var(--border)) !important;
+  border-radius: var(--radius-sm);
+  color: var(--popover-foreground);
+  box-shadow: var(--glass-l3-shadow);
 }

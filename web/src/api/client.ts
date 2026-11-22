@@ -98,8 +98,8 @@ export interface TwoFactorChallengeDetails {
 
 export interface VerifyTwoFactorRequest {
   challengeToken: string;
-  totpCode?: string;
-  recoveryCode?: string;
+  code: string;
+  method: "totp" | "recovery_code";
 }
 
 // ============================================================================
@@ -435,6 +435,9 @@ export const apiClient = {
       apiRequest<LoginResponse>("/api/v1/auth/2fa/verify", {
         method: "POST",
         public: true,
+        headers: {
+          Authorization: `Bearer ${payload.challengeToken}`,
+        },
         body: payload,
       }),
 

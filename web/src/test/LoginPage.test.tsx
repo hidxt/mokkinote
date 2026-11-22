@@ -64,7 +64,8 @@ describe("LoginPage (2-step TOTP 2FA & rate limiting)", () => {
     await waitFor(() => {
       expect(verifySpy).toHaveBeenCalledWith({
         challengeToken: "mkn_2fa_ch_test",
-        totpCode: "654321",
+        code: "654321",
+        method: "totp",
       });
       expect(screen.getByTestId("home-landed")).toBeInTheDocument();
     });

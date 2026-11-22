@@ -394,3 +394,28 @@
 | `tests/m1_security/m1_security_test.go` | `TestM1_S13_S14_S15_TOTPConcurrentReplay_PersistentRateLimit_MediaTicket_And_OfflineCLI` | `TC-SEC-S13-A/C`、`TC-SEC-S14-A/B/C/D/E`、`TC-SEC-S15-B`：Argon2id PHC 哈希校验、2FA 登录返回 `TwoFactorChallengeError`、M8 单次输错 TOTP 不销毁 `challengeToken`、10 并发 Goroutine 同码重放 TOTP 数据库 CAS 严格 1 成功 9 拒绝、15m `media-ticket` 跨附件 `ErrForbidden` 与会话登出即时失效、恢复码单次消费、未配置 `TRUSTED_PROXIES` 时忽略伪造 `X-Forwarded-For`、`(IP, account)` 隔离限流且服务重启后持久化保持锁定、`OfflineResetTwoFactor` 本地 CLI 应急重置并吊销 PAT | `25.66s` | **PASS** |
 | `tests/m1_security/m1_security_test.go` | `TestM1_HTTPAPI_CSRF_PATPrivilege_And_ErrorEnvelope` | `TC-SEC-S13-B`、`TC-SEC-S18`、`TC-SEC-S21-A/B`、`B3`：HTTP 层安全响应头、`RedactQuerySecrets` URL 敏感参数脱敏、`POST /api/v1/bootstrap/init` `201` -> 二次调用 `410 BOOTSTRAP_LOCKED`、Cookie 刷新缺失 `X-Requested-With: MokkiNote` 或跨域 `Origin` 返回 `403 FORBIDDEN`、PAT 调用交互式 JWT 专属接口（`POST /api/v1/auth/tokens`）返回 `403 FORBIDDEN` | `6.31s` | **PASS** |
 
+---
+
+## 10. Phase 4 里程碑 M2 QA 独立集成、安全与故障注入报告（T4-M2-QA）
+
+- **执行日期**：2026-11-22
+- **复现命令**：
+  ```powershell
+  $env:PATH = "C:\Users\auzasr\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+  $env:CGO_ENABLED = "1"
+  $env:CGO_CFLAGS = "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1"
+  Set-Location "mokkinote"
+  go test -tags "sqlite_fts5" -race -count=1 -v ./tests/m2_integration ./tests/gate00
+  ```
+
+### 10.1 M2 独立集成测试矩阵与实测结果
+
+| 测试包 / 文件 | 核心测试用例 | 覆盖功能与安全/故障注入断言 | 实测耗时 (`-race -count=1`) | 结果 |
+| :--- | :--- | :--- | :--- | :--- |
+| `tests/m2_integration/m2_integration_test.go` | `TestM2_Notes_Comments_Backlinks_TagBlur_FTS5SQLi_Shares_And_Calendar` | ① 笔记 CRUD、`Idempotency-Key` 幂等重放与载荷冲突拦截 (`409`)、代码块内 `#tag` 排除；<br>② 独立评论 (`note_comments`) 不污染主笔记列表；<br>③ 双向反链 (`note_links`) 在目标笔记 `Backlinks` 呈现；<br>④ `tag_styles` 防窥模糊 (`blurContent=true`) 与配色传播；<br>⑤ FTS5 全文检索与 SQLi / FTS5 语法注入载荷 (`'); DROP TABLE notes; --`、`NEAR(a b) OR * : ^ "`) 零报错零删表 (`SEC-01`)；<br>⑥ 实例 IANA 时区日历热力图（`Asia/Shanghai` `2026-11-23` vs `America/New_York` `2026-11-22`）；<br>⑦ 公开分享链接无 `ownerId` 泄露、直接附件可读而**评论附件严禁越权访问 (`403 FORBIDDEN`, `SEC-04`)**、过期分享链接与附件下载同步失效 | `1.21s` | **PASS** |
+| `tests/m2_integration/m2_integration_test.go` | `TestM2_Mindmaps_Validation_Cycle_Depth32_Nodes2000_Conflict_And_NoteLinkDegradation` | ① `MindmapDocumentV1` 层级树 CRUD；<br>② 重复 `nodeId` 环路/DAG 阻断；<br>③ `depth > 32` (33 层) 与 `nodes > 2000` (2001 节点) DoS 载荷阻断 (`TC-SEC-06-MINDMAP-DEPTH`)；<br>④ 乐观锁 `409 REVISION_CONFLICT` 返回 `serverRevision` 与 `serverSnapshot`；<br>⑤ 关联笔记归档 (`archived`) 与软删除 (`deleted`) 后思维导图优雅降级不报错 | `0.66s` | **PASS** |
+| `tests/m2_integration/m2_integration_test.go` | `TestM2_Attachments_DefaultPlain_SVGCSP_PathTraversal_ChunkedRange_And_S9FaultInjection` | ① 默认上传附件为 `encryptionState='plain'` (`TC-SEC-S08-A`)；<br>② 路径穿越文件名 (`../../etc/passwd`、`..\windows\win.ini`) 拦截 (`SEC-05`)；<br>③ SVG 下载强制 `Content-Security-Policy: default-src 'none'; sandbox` + `X-Content-Type-Options: nosniff` (`SEC-02`)；<br>④ S9 加密切换在 `FaultAfterRename` 注入磁盘故障 -> 任务进入 `paused` 态 (`failedFiles=1`)，明文缩略图立即清除 (`TC-SEC-S11-A`)，且**处于 `encrypting` 过渡态的大文件仍可无损流式读取 (`SHA-256` 100% 一致)** (`TC-SEC-S09-A/B`)；<br>⑤ 清除故障后 `POST .../retry` 断点续跑完成 100% 加密 (`TC-SEC-S09-C`)，磁盘 `.mokkienc` 具 `MOKKIENC` 魔数且无明文泄漏；<br>⑥ 跨分块 HTTP `206 Range` (`bytes=50000-150000`) 流式解密与原明文切片 `SHA-256` 100% 一致；<br>⑦ `import_jobs(running)` 期间切换加密开关返回 `409 OPERATION_IN_PROGRESS` (`TC-SEC-S09-D`) | `0.84s` | **PASS** |
+| `tests/m2_integration/m2_integration_test.go` | `TestM2_MultiDeviceSync_ConflictSnapshot_Tombstone_CursorExpired410_And_SSETenantIsolation` | ① `sync_seq` 增量拉取；<br>② 双设备并发编辑 `409 REVISION_CONFLICT` 返回 `serverRevision=2` + `serverSnapshot` (`TC-SYNC-02`)；<br>③ 软删除墓碑 (`op="delete"`) 同步；<br>④ `PruneBefore` 游标过期返回 `410 SYNC_CURSOR_EXPIRED` (`TC-SYNC-05`)；<br>⑤ 多用户 SSE Hub 与 `/api/v1/sync/changes` 严格租户隔离 (`SEC-11`) | `0.79s` | **PASS** |
+| `tests/gate00/compliance_test.go` | `TestGate03_ZeroSensitiveFilesTrackedOrUnignored` (含 `.env.example` 模板白名单放行) | `GATE-00` ~ `GATE-03` 全量复核 (`4/4 PASS`) | `5.07s` | **PASS** |
+
+

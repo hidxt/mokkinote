@@ -16,6 +16,7 @@ import { Button, SyncStatusPill } from "@/components/ui";
 import { useLocaleStore, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useAuthStore } from "@/stores/authStore";
+import { useConflictStore } from "@/stores/conflictStore";
 import { useThemeStore } from "@/stores/themeStore";
 import {
   type AppearancePreference,
@@ -126,6 +127,14 @@ export function AppShell() {
     navigate("/auth/signin", { replace: true });
   };
 
+  const handleSyncPillClick = () => {
+    if (conflictCount > 0) {
+      useConflictStore.getState().openModal();
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("mokki:sync-now"));
+  };
+
   const navItems = [
     { to: "/", label: t("nav.notes"), icon: FileText, end: true },
     { to: "/mindmap", label: t("nav.mindmap"), icon: GitBranch, end: false },
@@ -214,7 +223,13 @@ export function AppShell() {
         {/* Bottom status, quick theme popover & account actions */}
         <div className="flex flex-col gap-2 border-t border-[var(--glass-l1-border,var(--sidebar-border))] p-2.5">
           <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-center lg:justify-start")}>
-            <SyncStatusPill status={syncStatus} conflictCount={conflictCount} compact={collapsed} className="lg:flex" />
+            <SyncStatusPill
+              status={syncStatus}
+              conflictCount={conflictCount}
+              compact={collapsed}
+              onClick={handleSyncPillClick}
+              className="lg:flex"
+            />
           </div>
 
           <div className={cn("flex items-center gap-1", collapsed ? "flex-col" : "flex-col lg:flex-row lg:justify-between")}>
@@ -273,7 +288,7 @@ export function AppShell() {
             <span className="text-[16px] font-semibold tracking-tight truncate">{t("brand.name")}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <SyncStatusPill status={syncStatus} conflictCount={conflictCount} compact />
+            <SyncStatusPill status={syncStatus} conflictCount={conflictCount} compact onClick={handleSyncPillClick} />
             <Button
               variant="ghost"
               size="icon"
@@ -312,11 +327,11 @@ export function AppShell() {
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Glass Tab Bar (<640px, safe-area aware) */}
+      {/* Mobile Fixed Bottom Glass Tab Bar (<640px, safe-area aware; hidden when .mokki-keyboard-open) */}
       <nav
         data-testid="app-mobile-tabbar"
         aria-label="Mobile navigation"
-        className="glass-nav glass-surface sm:hidden fixed inset-x-0 bottom-0 z-[var(--z-nav,20)] border-t border-[var(--glass-l1-border,var(--border))] pb-safe"
+        className="mokki-bottom-tabs glass-nav glass-surface sm:hidden fixed inset-x-0 bottom-0 z-[var(--z-nav,20)] border-t border-[var(--glass-l1-border,var(--border))] pb-safe"
       >
         <div className="grid h-14 grid-cols-4">
           {mobileTabs.map(({ to, label, icon: Icon, end }) => (

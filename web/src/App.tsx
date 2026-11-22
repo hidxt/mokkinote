@@ -1,13 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { ConflictModal } from "@/components/sync/ConflictModal";
 import { Alert, Button, GlassCard, ToastHost } from "@/components/ui";
 import { useT } from "@/i18n";
 import { AppShell } from "@/layouts/AppShell";
+import { SyncEngine } from "@/lib/syncEngine";
+import { AttachmentsPage } from "@/pages/AttachmentsPage";
 import { BootstrapPage } from "@/pages/BootstrapPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { NoteDetailPage } from "@/pages/NoteDetailPage";
+import { NotesPage } from "@/pages/NotesPage";
+import { PublicSharePage } from "@/pages/PublicSharePage";
+import { SettingsPage } from "@/pages/SettingsPage";
 import { WorkspacePlaceholderPage } from "@/pages/WorkspacePlaceholderPage";
 import { registerQueryCacheClearHook, useAuthStore } from "@/stores/authStore";
+import { useConflictStore } from "@/stores/conflictStore";
 import { useThemeStore } from "@/stores/themeStore";
 import { subscribeSystemAppearanceChange } from "@/utils/theme";
 
@@ -20,7 +28,11 @@ const queryClient = new QueryClient({
   },
 });
 
+const syncEngine = new SyncEngine(queryClient);
+
 registerQueryCacheClearHook(() => {
+  syncEngine.stop();
+  useConflictStore.getState().clearAll();
   void queryClient.cancelQueries();
   queryClient.clear();
 });
@@ -69,6 +81,7 @@ function AppBootstrapShell() {
   const isInitialized = useAuthStore((s) => s.isInitialized);
   const initError = useAuthStore((s) => s.initError);
   const initialize = useAuthStore((s) => s.initialize);
+  const user = useAuthStore((s) => s.user);
   const syncSystemAppearance = useThemeStore((s) => s.syncSystemAppearance);
 
   useEffect(() => {
@@ -78,6 +91,22 @@ function AppBootstrapShell() {
   useEffect(() => {
     return subscribeSystemAppearanceChange(syncSystemAppearance);
   }, [syncSystemAppearance]);
+
+  useEffect(() => {
+    if (!user) {
+      syncEngine.stop();
+      return;
+    }
+    syncEngine.start();
+    const handleManualSync = () => {
+      void syncEngine.pullDelta();
+    };
+    window.addEventListener("mokki:sync-now", handleManualSync);
+    return () => {
+      window.removeEventListener("mokki:sync-now", handleManualSync);
+      syncEngine.stop();
+    };
+  }, [user]);
 
   if (!isInitialized) {
     return (
@@ -106,23 +135,28 @@ function AppBootstrapShell() {
   }
 
   return (
-    <Routes>
-      <Route path="/setup" element={<RequireBootstrapGate />} />
-      <Route path="/auth" element={<Navigate to="/auth/signin" replace />} />
-      <Route element={<RequireGuest />}>
-        <Route path="/auth/signin" element={<LoginPage />} />
-      </Route>
-      <Route element={<RequireAuth />}>
-        <Route element={<AppShell />}>
-          <Route index element={<WorkspacePlaceholderPage titleKey="nav.notes" showThemePreview />} />
-          <Route path="/mindmap" element={<WorkspacePlaceholderPage titleKey="nav.mindmap" />} />
-          <Route path="/attachments" element={<WorkspacePlaceholderPage titleKey="nav.attachments" />} />
-          <Route path="/archived" element={<WorkspacePlaceholderPage titleKey="nav.archived" />} />
-          <Route path="/settings" element={<WorkspacePlaceholderPage titleKey="nav.settings" showThemePreview />} />
+    <>
+      <Routes>
+        <Route path="/shares/:token" element={<PublicSharePage />} />
+        <Route path="/setup" element={<RequireBootstrapGate />} />
+        <Route path="/auth" element={<Navigate to="/auth/signin" replace />} />
+        <Route element={<RequireGuest />}>
+          <Route path="/auth/signin" element={<LoginPage />} />
         </Route>
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route index element={<NotesPage mode="active" />} />
+            <Route path="/archived" element={<NotesPage mode="archived" />} />
+            <Route path="/notes/:id" element={<NoteDetailPage />} />
+            <Route path="/mindmap" element={<WorkspacePlaceholderPage titleKey="nav.mindmap" />} />
+            <Route path="/attachments" element={<AttachmentsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <ConflictModal />
+    </>
   );
 }
 

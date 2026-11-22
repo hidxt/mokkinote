@@ -113,7 +113,7 @@ func TestGate03_ZeroSensitiveFilesTrackedOrUnignored(t *testing.T) {
 				t.Fatalf("CRITICAL SECURITY VIOLATION (GATE-03 / S17): sensitive file visible in git status: %s", line)
 			}
 		}
-		if strings.Contains(lower, "key-manifest") || strings.Contains(lower, ".env") {
+		if strings.Contains(lower, "key-manifest") || (strings.Contains(lower, ".env") && !strings.HasSuffix(lower, ".env.example")) {
 			t.Fatalf("CRITICAL SECURITY VIOLATION (GATE-03 / S17): key manifest or .env visible in git status: %s", line)
 		}
 	}

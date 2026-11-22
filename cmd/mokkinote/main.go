@@ -14,11 +14,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	"github.com/hidxt/mokkinote/internal/config"
 	mrypto "github.com/hidxt/mokkinote/internal/crypto"
 	"github.com/hidxt/mokkinote/internal/db"
 	"github.com/hidxt/mokkinote/internal/httpapi"
+	"github.com/hidxt/mokkinote/internal/mindmaps"
+	"github.com/hidxt/mokkinote/internal/notes"
+	msync "github.com/hidxt/mokkinote/internal/sync"
 )
 
 func main() {
@@ -125,7 +129,29 @@ func runServe(args []string) error {
 		fmt.Fprintf(os.Stderr, "\n[MokkiNote First-Run Setup Token (valid 30m, single-use)]\n%s\n\n", emittedToken)
 	}
 
-	apiServer := httpapi.NewServer(cfg, authSvc, logger)
+	syncSvc := msync.NewService(store, msync.NewHub(), auth.RealClock{})
+	notesSvc := notes.NewService(store, authSvc, syncSvc, auth.RealClock{})
+	attSvc, err := attachments.NewService(store, cfg, &unlocked, authSvc, syncSvc, auth.RealClock{})
+	if err != nil {
+		return fmt.Errorf("init attachment service: %w", err)
+	}
+	defer attSvc.WaitJobs()
+	mmSvc := mindmaps.NewService(store, syncSvc, auth.RealClock{})
+
+	staticDir := strings.TrimSpace(os.Getenv("MOKKINOTE_STATIC_DIR"))
+	if staticDir == "" {
+		if info, err := os.Stat("./web/dist"); err == nil && info.IsDir() {
+			staticDir = "./web/dist"
+		}
+	}
+
+	apiServer := httpapi.NewServerWithServices(cfg, authSvc, httpapi.Services{
+		Sync:        syncSvc,
+		Notes:       notesSvc,
+		Attachments: attSvc,
+		Mindmaps:    mmSvc,
+		StaticDir:   staticDir,
+	}, logger)
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           apiServer,

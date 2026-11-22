@@ -1,0 +1,750 @@
+/* ============================================================================
+ * MokkiNote (默栖) Rich Content, Glass Components & Workspace Styles
+ * Source of Truth: docs/UI_DESIGN_SPEC.md (v1.0 Cross-Reviewed)
+ * Requires: ./tokens.css imported prior to this stylesheet.
+ * ============================================================================ */
+
+/* ============================================================================
+ * 1. Markdown Rich Prose (.mokki-prose)
+ * ============================================================================ */
+.mokki-prose {
+  color: var(--card-foreground);
+  font-size: 0.9375rem; /* 15px */
+  line-height: 1.7;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.mokki-prose > *:first-child {
+  margin-top: 0;
+}
+
+.mokki-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.mokki-prose h1,
+.mokki-prose h2,
+.mokki-prose h3,
+.mokki-prose h4,
+.mokki-prose h5,
+.mokki-prose h6 {
+  color: var(--foreground);
+  font-weight: 600;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  margin-top: 1.35em;
+  margin-bottom: 0.55em;
+}
+
+.mokki-prose h1 {
+  font-size: 1.375rem;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--glass-l2-border);
+}
+
+.mokki-prose h2 {
+  font-size: 1.1875rem;
+}
+
+.mokki-prose h3 {
+  font-size: 1.0625rem;
+}
+
+.mokki-prose h4,
+.mokki-prose h5,
+.mokki-prose h6 {
+  font-size: 0.9375rem;
+}
+
+.mokki-prose p {
+  margin: 0.65em 0;
+}
+
+.mokki-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  transition: opacity var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-prose a:hover {
+  opacity: 0.82;
+}
+
+.mokki-prose strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.mokki-prose blockquote {
+  margin: 0.85em 0;
+  padding: 0.45em 0.95em;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: color-mix(in oklch, var(--muted) 55%, transparent);
+  color: var(--muted-foreground);
+}
+
+.mokki-prose hr {
+  border: 0;
+  height: 1px;
+  background-color: var(--border);
+  margin: 1.25em 0;
+}
+
+.mokki-prose ul,
+.mokki-prose ol {
+  margin: 0.6em 0;
+  padding-left: 1.45em;
+}
+
+.mokki-prose ul {
+  list-style-type: disc;
+}
+
+.mokki-prose ol {
+  list-style-type: decimal;
+}
+
+.mokki-prose li {
+  margin: 0.25em 0;
+}
+
+.mokki-prose li.task-list-item {
+  list-style-type: none;
+  margin-left: -1.25em;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.mokki-prose li.task-list-item > input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.35em;
+  border-radius: 4px;
+  border: 1.5px solid var(--input);
+  background-color: var(--card);
+  cursor: pointer;
+  position: relative;
+  transition:
+    background-color var(--duration-fast) var(--ease-gentle),
+    border-color var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-prose li.task-list-item > input[type="checkbox"]:checked {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.mokki-prose li.task-list-item > input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--primary-foreground);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(42deg);
+}
+
+/* Inline Code */
+.mokki-prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 0.14em 0.42em;
+  border-radius: var(--radius-xs);
+  background-color: var(--muted);
+  color: var(--foreground);
+  border: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+}
+
+/* Code Blocks (Light + Dark + Midnight theme safe) */
+.mokki-prose pre,
+.mokki-code-block {
+  margin: 0.85em 0;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-l2-border);
+  background-color: color-mix(in oklch, var(--muted) 72%, var(--card));
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  tab-size: 2;
+}
+
+.mokki-prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+:root[data-appearance="dark"] .mokki-prose pre,
+:root[data-appearance="dark"] .mokki-code-block,
+:root[data-palette="midnight"][data-appearance="dark"] .mokki-prose pre,
+:root[data-palette="midnight"][data-appearance="dark"] .mokki-code-block {
+  background-color: oklch(0.185 0.010 260);
+  color: oklch(0.920 0.008 75);
+}
+
+/* Highlight.js token harmonization for Light & Dark (including Midnight) */
+.mokki-prose .hljs {
+  background: transparent;
+  color: var(--foreground);
+}
+
+.mokki-prose .hljs-comment,
+.mokki-prose .hljs-quote {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+.mokki-prose .hljs-keyword,
+.mokki-prose .hljs-selector-tag,
+.mokki-prose .hljs-subst {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.mokki-prose .hljs-string,
+.mokki-prose .hljs-title,
+.mokki-prose .hljs-section,
+.mokki-prose .hljs-attribute {
+  color: var(--accent-warm-ink);
+}
+
+:root[data-appearance="dark"] .mokki-prose .hljs-string,
+:root[data-appearance="dark"] .mokki-prose .hljs-title,
+:root[data-appearance="dark"] .mokki-prose .hljs-section,
+:root[data-palette="midnight"][data-appearance="dark"] .mokki-prose .hljs-string {
+  color: var(--accent-warm);
+}
+
+.mokki-prose .hljs-number,
+.mokki-prose .hljs-literal,
+.mokki-prose .hljs-variable {
+  color: var(--warning);
+}
+
+/* GFM Tables */
+.mokki-prose .mokki-table-wrap,
+.mokki-prose table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  margin: 0.9em 0;
+  font-size: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.mokki-prose .mokki-table-wrap {
+  display: block;
+  overflow-x: auto;
+}
+
+.mokki-prose .mokki-table-wrap > table {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.mokki-prose th,
+.mokki-prose td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+
+.mokki-prose th:last-child,
+.mokki-prose td:last-child {
+  border-right: 0;
+}
+
+.mokki-prose tr:last-child td {
+  border-bottom: 0;
+}
+
+.mokki-prose th {
+  background-color: color-mix(in oklch, var(--muted) 75%, transparent);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.mokki-prose tbody tr:nth-child(even) {
+  background-color: color-mix(in oklch, var(--muted) 32%, transparent);
+}
+
+/* KaTeX & Mermaid Containers */
+.mokki-prose .katex-display {
+  margin: 0.9em 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklch, var(--muted) 35%, transparent);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.mokki-mermaid {
+  margin: 0.9em 0;
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-l2-border);
+  background-color: var(--card);
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.mokki-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Inline Wikilink & Tag Chips */
+.mokki-wikilink,
+.mokki-tag-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-xs);
+  font-size: 0.85em;
+  font-weight: 500;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+
+.mokki-wikilink {
+  background-color: color-mix(in oklch, var(--primary) 12%, transparent);
+  color: var(--primary);
+  border: 1px solid color-mix(in oklch, var(--primary) 26%, transparent);
+}
+
+.mokki-tag-inline {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/* ============================================================================
+ * 2. Tag Chips & Privacy Blur Mask (.mokki-blur-mask)
+ * ============================================================================ */
+.mokki-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 500;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  background-color: color-mix(in oklch, var(--secondary) 75%, transparent);
+  color: var(--secondary-foreground);
+  transition:
+    background-color var(--duration-fast) var(--ease-gentle),
+    border-color var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-blur-mask {
+  position: relative;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.mokki-blur-mask-content {
+  filter: blur(8px);
+  user-select: none;
+  pointer-events: none;
+  transition: filter var(--duration-normal) var(--ease-gentle);
+}
+
+.mokki-blur-mask[data-revealed="true"] .mokki-blur-mask-content {
+  filter: none;
+  user-select: text;
+  pointer-events: auto;
+}
+
+.mokki-blur-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background-color: color-mix(in oklch, var(--card) 48%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-blur-overlay:hover {
+  background-color: color-mix(in oklch, var(--card) 32%, transparent);
+}
+
+.mokki-blur-mask[data-revealed="true"] .mokki-blur-overlay {
+  display: none;
+}
+
+.mokki-blur-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-l3-bg);
+  border: 1px solid var(--glass-l3-border);
+  box-shadow: var(--glass-l3-shadow);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .mokki-blur-overlay {
+    background-color: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ============================================================================
+ * 3. Activity Calendar Heatmap (.mokki-heatmap-*)
+ * ============================================================================ */
+.mokki-heatmap-grid {
+  display: grid;
+  gap: 3px;
+}
+
+.mokki-heatmap-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  background-color: color-mix(in oklch, var(--muted) 70%, transparent);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-gentle),
+    border-color var(--duration-fast) var(--ease-gentle),
+    background-color var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-heatmap-cell[data-level="0"] {
+  background-color: color-mix(in oklch, var(--muted) 65%, transparent);
+}
+
+.mokki-heatmap-cell[data-level="1"] {
+  background-color: color-mix(in oklch, var(--primary) 24%, var(--card));
+}
+
+.mokki-heatmap-cell[data-level="2"] {
+  background-color: color-mix(in oklch, var(--primary) 46%, var(--card));
+}
+
+.mokki-heatmap-cell[data-level="3"] {
+  background-color: color-mix(in oklch, var(--primary) 72%, var(--card));
+}
+
+.mokki-heatmap-cell[data-level="4"] {
+  background-color: var(--primary);
+}
+
+.mokki-heatmap-cell:hover {
+  border-color: var(--foreground);
+}
+
+.mokki-heatmap-cell[data-selected="true"],
+.mokki-heatmap-cell[aria-pressed="true"] {
+  border-color: var(--accent-warm);
+  box-shadow: 0 0 0 1.5px var(--accent-warm);
+}
+
+/* ============================================================================
+ * 4. Traditional Hierarchical Mindmap Glass Styles (.mokki-mindmap-*)
+ * ============================================================================ */
+.mokki-mindmap-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: transparent;
+  background-image: radial-gradient(color-mix(in oklch, var(--border) 65%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.mokki-mindmap-canvas[data-panning="true"] {
+  cursor: grabbing;
+}
+
+.mokki-mindmap-toolbar {
+  position: relative;
+  z-index: var(--z-floating);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-l3-bg);
+  border: 1px solid var(--glass-l3-border);
+  box-shadow: var(--glass-l3-shadow);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-material="glass"] .mokki-mindmap-toolbar {
+    -webkit-backdrop-filter: var(--glass-l3-blur);
+    backdrop-filter: var(--glass-l3-blur);
+  }
+}
+
+.mokki-mindmap-edge {
+  fill: none;
+  stroke: color-mix(in oklch, var(--border) 95%, var(--foreground));
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  transition: stroke var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-mindmap-edge[data-highlighted="true"] {
+  stroke: var(--primary);
+  stroke-width: 2.25;
+}
+
+.mokki-mindmap-node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 280px;
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-md);
+  background-color: var(--glass-l2-bg);
+  border: 1px solid var(--glass-l2-border);
+  box-shadow: var(--glass-l2-shadow);
+  color: var(--card-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color var(--duration-fast) var(--ease-gentle),
+    box-shadow var(--duration-fast) var(--ease-gentle);
+}
+
+.mokki-mindmap-node--root {
+  padding: 0.65rem 1.15rem;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--primary);
+  background-color: color-mix(in oklch, var(--primary) 12%, var(--card));
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.mokki-mindmap-node[data-selected="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 30%, transparent), var(--glass-l2-shadow);
+}
+
+.mokki-mindmap-node[data-drop-target="true"] {
+  border-style: dashed;
+  border-color: var(--accent-warm);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent-warm) 35%, transparent);
+}
+
+.mokki-mindmap-collapse-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mokki-mindmap-link-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-warm-soft);
+  color: var(--accent-warm-badge-ink);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Linked Note Graceful Degradation Chips */
+.mokki-note-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-l2-border);
+  background-color: var(--card);
+}
+
+.mokki-note-chip--archived {
+  background-color: color-mix(in oklch, var(--muted) 75%, transparent);
+  color: var(--muted-foreground);
+  border-color: var(--border);
+}
+
+.mokki-note-chip--deleted {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--border) 85%, transparent);
+  background-color: color-mix(in oklch, var(--muted) 40%, transparent);
+  color: var(--muted-foreground);
+}
+
+.mokki-note-chip--deleted .mokki-note-chip-title {
+  text-decoration: line-through;
+}
+
+.mokki-mindmap-outline-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+
+.mokki-mindmap-outline-item[data-selected="true"] {
+  background-color: var(--accent);
+  border-color: color-mix(in oklch, var(--primary) 35%, transparent);
+}
+
+/* ============================================================================
+ * 5. Multi-Device 409 Conflict Diff Comparison (.mokki-diff-*)
+ * ============================================================================ */
+.mokki-diff-viewer {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--card);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  overflow: auto;
+}
+
+.mokki-diff-line {
+  display: flex;
+  align-items: stretch;
+  min-height: 1.55em;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mokki-diff-linenum {
+  flex-shrink: 0;
+  width: 3rem;
+  padding: 0.1rem 0.5rem;
+  text-align: right;
+  color: var(--muted-foreground);
+  border-right: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.mokki-diff-code {
+  flex: 1;
+  min-width: 0;
+  padding: 0.1rem 0.65rem;
+}
+
+.mokki-diff-line--added {
+  background-color: color-mix(in oklch, var(--success) 16%, transparent);
+}
+
+.mokki-diff-line--added .mokki-diff-linenum {
+  color: var(--success);
+}
+
+.mokki-diff-line--removed {
+  background-color: color-mix(in oklch, var(--destructive) 15%, transparent);
+}
+
+.mokki-diff-line--removed .mokki-diff-linenum {
+  color: var(--destructive);
+}
+
+.mokki-diff-line--context {
+  background-color: transparent;
+}
+
+/* ============================================================================
+ * 6. Mobile Mutual Exclusion & Safe-Area Utilities (<640px)
+ * ============================================================================ */
+.mokki-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.mokki-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mokki-safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.mokki-touch-target {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.mokki-editor-kb-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--editor-kb-offset, 0px) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-floating);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  overflow-x: auto;
+  background-color: var(--glass-l1-bg);
+  border-top: 1px solid var(--glass-l1-border);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-material="glass"] .mokki-editor-kb-bar {
+    -webkit-backdrop-filter: var(--glass-l1-blur);
+    backdrop-filter: var(--glass-l1-blur);
+  }
+}
+
+@media (max-width: 639px) {
+  .mokki-keyboard-open .mokki-bottom-tabs,
+  .mokki-keyboard-open [data-testid="app-mobile-tabbar"],
+  :root[data-keyboard-open="true"] .mokki-bottom-tabs,
+  :root[data-keyboard-open="true"] [data-testid="app-mobile-tabbar"] {
+    display: none;
+  }
+}
