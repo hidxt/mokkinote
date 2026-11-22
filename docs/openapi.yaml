@@ -1,0 +1,5084 @@
+openapi: 3.1.0
+info:
+  title: MokkiNote API
+  version: 1.0.0
+  description: |
+    Authoritative REST & SSE API contract for MokkiNote (v1.0 Cross-Reviewed).
+    Naming conventions:
+    - HTTP JSON request/response fields: camelCase
+    - HTTP query parameters: snake_case
+    - Timestamps: RFC 3339 UTC strings with millisecond precision
+    - Primary identifiers: server-generated UUIDv7 opaque strings
+
+servers:
+  - url: /
+    description: Current MokkiNote instance
+
+tags:
+  - name: Health
+  - name: Bootstrap
+  - name: Auth
+  - name: AdminUsers
+  - name: Notes
+  - name: Comments
+  - name: Tags
+  - name: TagStyles
+  - name: SavedFilters
+  - name: Shares
+  - name: SearchAndStats
+  - name: Mindmaps
+  - name: Attachments
+  - name: AdminStorage
+  - name: Sync
+  - name: AdminMigrations
+  - name: Settings
+
+security:
+  - bearerAuth: []
+
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      operationId: getHealthz
+      summary: Liveness and read-only health probe
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthEnvelope'
+
+  /api/v1/instance/info:
+    get:
+      tags: [Settings]
+      operationId: getInstanceInfo
+      summary: Get minimal public instance metadata
+      security: []
+      responses:
+        '200':
+          description: Public instance metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceInfoEnvelope'
+
+  /api/v1/bootstrap/status:
+    get:
+      tags: [Bootstrap]
+      operationId: getBootstrapStatus
+      summary: Query first-run bootstrap initialization status
+      security: []
+      responses:
+        '200':
+          description: Bootstrap status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapStatusEnvelope'
+
+  /api/v1/bootstrap/init:
+    post:
+      tags: [Bootstrap]
+      operationId: initBootstrap
+      summary: Initialize first admin account with one-time setup token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BootstrapInitRequest'
+      responses:
+        '201':
+          description: Admin account initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapInitEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+
+  /api/v1/bootstrap/acknowledge-recovery:
+    post:
+      tags: [Bootstrap]
+      operationId: acknowledgeBootstrapRecoveryKey
+      summary: Confirm recovery key transcription during first-run setup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeRecoveryRequest'
+      responses:
+        '200':
+          description: Recovery key acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapStatusEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Authenticate with username and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '428':
+          description: TOTP two-factor verification required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorRequiredErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/Error429'
+
+  /api/v1/auth/2fa/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyTwoFactor
+      summary: Complete login with 6-digit TOTP or recovery code
+      security:
+        - challengeToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorVerifyRequest'
+      responses:
+        '200':
+          description: Authenticated session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '429':
+          $ref: '#/components/responses/Error429'
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshSession
+      summary: Rotate refresh token and issue fresh 15-minute access token
+      security:
+        - refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWithHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Access token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke current session and clear refresh cookie
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWithHeader'
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      operationId: logoutAll
+      summary: Increment user tokenVersion and revoke all active sessions
+      responses:
+        '200':
+          description: All sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Get current authenticated user profile
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserMeEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Update current user displayName, email, bio, or avatar attachment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMeRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserMeEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/auth/password:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      summary: Change current user password and revoke other sessions/PATs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/auth/sessions:
+    get:
+      tags: [Auth]
+      operationId: listSessions
+      summary: List active device sessions for current user
+      responses:
+        '200':
+          description: Session list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/auth/sessions/{sessionId}:
+    delete:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: Revoke a specific device session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/auth/tokens:
+    get:
+      tags: [Auth]
+      operationId: listPersonalAccessTokens
+      summary: List personal access token metadata
+      responses:
+        '200':
+          description: PAT metadata list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [Auth]
+      operationId: createPersonalAccessToken
+      summary: Create a personal access token (plaintext returned once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePatRequest'
+      responses:
+        '201':
+          description: PAT created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatePatEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/auth/tokens/{tokenId}:
+    delete:
+      tags: [Auth]
+      operationId: revokePersonalAccessToken
+      summary: Revoke a personal access token
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PAT revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/auth/2fa/status:
+    get:
+      tags: [Auth]
+      operationId: getTwoFactorStatus
+      summary: Query 2FA enablement and remaining recovery code count
+      responses:
+        '200':
+          description: 2FA status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorStatusEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/auth/2fa/setup:
+    post:
+      tags: [Auth]
+      operationId: setupTwoFactor
+      summary: Generate pending TOTP secret and otpauth URI
+      responses:
+        '200':
+          description: Pending TOTP enrollment data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetupEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+
+  /api/v1/auth/2fa/enable:
+    post:
+      tags: [Auth]
+      operationId: enableTwoFactor
+      summary: Verify first TOTP code, enable 2FA, and return 10 recovery codes once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+      responses:
+        '200':
+          description: 2FA enabled and recovery codes issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodesEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/auth/2fa/disable:
+    post:
+      tags: [Auth]
+      operationId: disableTwoFactor
+      summary: Disable 2FA after password and TOTP/recovery code verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisableTwoFactorRequest'
+      responses:
+        '200':
+          description: 2FA disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+
+  /api/v1/auth/2fa/recovery-codes/regenerate:
+    post:
+      tags: [Auth]
+      operationId: regenerateRecoveryCodes
+      summary: Verify current TOTP code and regenerate 10 recovery codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+      responses:
+        '200':
+          description: New recovery codes issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodesEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+
+  /api/v1/admin/users:
+    get:
+      tags: [AdminUsers]
+      operationId: listAdminUsers
+      summary: List all users (admin only)
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: User list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+    post:
+      tags: [AdminUsers]
+      operationId: createAdminUser
+      summary: Create an invited user account (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/admin/users/{userId}:
+    get:
+      tags: [AdminUsers]
+      operationId: getAdminUser
+      summary: Get user details (admin only)
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+    patch:
+      tags: [AdminUsers]
+      operationId: updateAdminUser
+      summary: Activate locked imported user, update role/status, or reset temporary password
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateUserRequest'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/notes:
+    get:
+      tags: [Notes]
+      operationId: listNotes
+      summary: Paginate top-level notes (strictly excludes comments)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, archived, deleted]
+            default: active
+        - name: visibility
+          in: query
+          schema:
+            $ref: '#/components/schemas/Visibility'
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - name: pinned
+          in: query
+          schema:
+            type: boolean
+        - name: has_attachments
+          in: query
+          schema:
+            type: boolean
+        - name: has_incomplete_tasks
+          in: query
+          schema:
+            type: boolean
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: order_by
+          in: query
+          schema:
+            type: string
+            enum: [pinned_updated, updated_at, created_at]
+            default: pinned_updated
+        - name: order_dir
+          in: query
+          schema:
+            type: string
+            enum: [desc, asc]
+            default: desc
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated notes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteListEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [Notes]
+      operationId: createNote
+      summary: Create a new top-level note
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNoteRequest'
+      responses:
+        '201':
+          description: Note created
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/notes/{noteId}:
+    get:
+      tags: [Notes]
+      operationId: getNote
+      summary: Get single note detail with links, backlinks, tags, attachments, reactions
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      responses:
+        '200':
+          description: Note detail
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteDetailEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+    patch:
+      tags: [Notes]
+      operationId: updateNote
+      summary: Update note with optimistic locking (expectedRevision or If-Match)
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNoteRequest'
+      responses:
+        '200':
+          description: Note updated
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+    delete:
+      tags: [Notes]
+      operationId: deleteNote
+      summary: Soft-delete note (or permanent=true for physical delete)
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+        - name: permanent
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Note deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+
+  /api/v1/notes/{noteId}/restore:
+    post:
+      tags: [Notes]
+      operationId: restoreNote
+      summary: Restore a soft-deleted note from trash
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      responses:
+        '200':
+          description: Note restored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/notes/{noteId}/comments:
+    get:
+      tags: [Comments]
+      operationId: listNoteComments
+      summary: Paginate comments belonging to a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Note comment list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    post:
+      tags: [Comments]
+      operationId: createNoteComment
+      summary: Create a comment on a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/notes/{noteId}/comments/{commentId}:
+    patch:
+      tags: [Comments]
+      operationId: updateNoteComment
+      summary: Update a note comment with optimistic locking
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCommentRequest'
+      responses:
+        '200':
+          description: Comment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+    delete:
+      tags: [Comments]
+      operationId: deleteNoteComment
+      summary: Soft-delete a note comment
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Comment deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/notes/{noteId}/links:
+    get:
+      tags: [Notes]
+      operationId: getNoteLinks
+      summary: Get forward links and backlinks for a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      responses:
+        '200':
+          description: Links and backlinks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteLinksEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    put:
+      tags: [Notes]
+      operationId: replaceNoteLinks
+      summary: Replace outgoing bidirectional links for a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceNoteLinksRequest'
+      responses:
+        '200':
+          description: Links replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteLinksEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/notes/{noteId}/reactions:
+    post:
+      tags: [Notes]
+      operationId: toggleNoteReaction
+      summary: Add or idempotently toggle an emoji reaction on a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReactionRequest'
+      responses:
+        '200':
+          description: Reaction recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReactionEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/notes/{noteId}/reactions/{reactionId}:
+    delete:
+      tags: [Notes]
+      operationId: deleteNoteReaction
+      summary: Remove own emoji reaction from a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - name: reactionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reaction removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/notes/{noteId}/shares:
+    get:
+      tags: [Shares]
+      operationId: listNoteShares
+      summary: List share links for a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      responses:
+        '200':
+          description: Share link list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteShareListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    post:
+      tags: [Shares]
+      operationId: createNoteShare
+      summary: Create a share link for a note
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNoteShareRequest'
+      responses:
+        '201':
+          description: Share link created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteShareEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/notes/{noteId}/shares/{shareId}:
+    patch:
+      tags: [Shares]
+      operationId: updateNoteShare
+      summary: Enable, disable, or update expiration of a share link
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - name: shareId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNoteShareRequest'
+      responses:
+        '200':
+          description: Share link updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteShareEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    delete:
+      tags: [Shares]
+      operationId: revokeNoteShare
+      summary: Revoke a share link
+      parameters:
+        - $ref: '#/components/parameters/NoteIdParam'
+        - name: shareId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Share link revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/public/shares/{shareToken}:
+    get:
+      tags: [Shares]
+      operationId: getPublicShare
+      summary: Read an active public share without authentication (excludes comments and author PII)
+      security: []
+      parameters:
+        - name: shareToken
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Shared note payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicShareEnvelope'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/tags:
+    get:
+      tags: [Tags]
+      operationId: listTags
+      summary: List hierarchical tags with note counts and matched styles
+      responses:
+        '200':
+          description: Tag tree list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/tags/rename:
+    post:
+      tags: [Tags]
+      operationId: renameTag
+      summary: Rename a tag across tags table and note Markdown contents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameTagRequest'
+      responses:
+        '200':
+          description: Tag renamed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenameTagEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/tags/{tagId}:
+    delete:
+      tags: [Tags]
+      operationId: deleteTag
+      summary: Delete a tag definition or detach it from notes
+      parameters:
+        - name: tagId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tag deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/tag-styles:
+    get:
+      tags: [TagStyles]
+      operationId: listTagStyles
+      summary: List tag background color and blur-content style rules
+      responses:
+        '200':
+          description: Tag styles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagStyleListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    put:
+      tags: [TagStyles]
+      operationId: upsertTagStyle
+      summary: Create or update a tag style rule by pattern
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertTagStyleRequest'
+      responses:
+        '200':
+          description: Tag style upserted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagStyleEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/tag-styles/{styleId}:
+    put:
+      tags: [TagStyles]
+      operationId: updateTagStyle
+      summary: Update an existing tag style rule
+      parameters:
+        - name: styleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertTagStyleRequest'
+      responses:
+        '200':
+          description: Tag style updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagStyleEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+    delete:
+      tags: [TagStyles]
+      operationId: deleteTagStyle
+      summary: Delete a tag style rule
+      parameters:
+        - name: styleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tag style deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/saved-filters:
+    get:
+      tags: [SavedFilters]
+      operationId: listSavedFilters
+      summary: List personal saved filter views
+      responses:
+        '200':
+          description: Saved filters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilterListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [SavedFilters]
+      operationId: createSavedFilter
+      summary: Create a saved filter view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSavedFilterRequest'
+      responses:
+        '201':
+          description: Saved filter created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilterEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/saved-filters/{filterId}:
+    patch:
+      tags: [SavedFilters]
+      operationId: updateSavedFilter
+      summary: Update a saved filter view with optimistic locking
+      parameters:
+        - name: filterId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSavedFilterRequest'
+      responses:
+        '200':
+          description: Saved filter updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilterEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+    delete:
+      tags: [SavedFilters]
+      operationId: deleteSavedFilter
+      summary: Delete a saved filter view
+      parameters:
+        - name: filterId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved filter deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/stats/calendar:
+    get:
+      tags: [SearchAndStats]
+      operationId: getCalendarStats
+      summary: Get daily note count heatmap aggregated in configured instance IANA timezone
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: month
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Daily calendar heatmap counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarStatsEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/search:
+    get:
+      tags: [SearchAndStats]
+      operationId: searchAll
+      summary: Unified full-text search across notes and mindmaps
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: types
+          in: query
+          description: Comma-separated entity types (note,mindmap)
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Search hits with highlight snippets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResultListEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/mindmaps:
+    get:
+      tags: [Mindmaps]
+      operationId: listMindmaps
+      summary: Paginate standalone hierarchical mindmap documents
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, archived, deleted]
+            default: active
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated mindmap summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [Mindmaps]
+      operationId: createMindmap
+      summary: Create a standalone hierarchical mindmap document (Tree JSON v1)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMindmapRequest'
+      responses:
+        '201':
+          description: Mindmap created
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+
+  /api/v1/mindmaps/{mindmapId}:
+    get:
+      tags: [Mindmaps]
+      operationId: getMindmap
+      summary: Get full mindmap document including authoritative Tree JSON v1
+      parameters:
+        - $ref: '#/components/parameters/MindmapIdParam'
+      responses:
+        '200':
+          description: Mindmap document
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    patch:
+      tags: [Mindmaps]
+      operationId: updateMindmap
+      summary: Update mindmap title, layout, tree, or archive state with optimistic locking
+      parameters:
+        - $ref: '#/components/parameters/MindmapIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMindmapRequest'
+      responses:
+        '200':
+          description: Mindmap updated
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+        '413':
+          $ref: '#/components/responses/Error413'
+    delete:
+      tags: [Mindmaps]
+      operationId: deleteMindmap
+      summary: Soft-delete mindmap (or permanent=true for physical delete)
+      parameters:
+        - $ref: '#/components/parameters/MindmapIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+        - name: permanent
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Mindmap deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+
+  /api/v1/mindmaps/{mindmapId}/restore:
+    post:
+      tags: [Mindmaps]
+      operationId: restoreMindmap
+      summary: Restore a soft-deleted mindmap
+      parameters:
+        - $ref: '#/components/parameters/MindmapIdParam'
+      responses:
+        '200':
+          description: Mindmap restored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/mindmaps/{mindmapId}/links:
+    get:
+      tags: [Mindmaps]
+      operationId: getMindmapLinks
+      summary: List note summaries linked by nodes in this mindmap
+      parameters:
+        - $ref: '#/components/parameters/MindmapIdParam'
+      responses:
+        '200':
+          description: Mindmap node-to-note links
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapLinksEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/mindmaps/{mindmapId}/export:
+    post:
+      tags: [Mindmaps]
+      operationId: exportMindmap
+      summary: Export mindmap in json, markdown, svg, or png format
+      parameters:
+        - $ref: '#/components/parameters/MindmapIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MindmapExportRequest'
+      responses:
+        '200':
+          description: Exported mindmap payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MindmapExportEnvelope'
+            text/markdown:
+              schema:
+                type: string
+            image/svg+xml:
+              schema:
+                type: string
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/attachments:
+    get:
+      tags: [Attachments]
+      operationId: listAttachments
+      summary: Paginate media library attachments
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [image, audio, video, document, other]
+        - name: unlinked
+          in: query
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated attachments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [Attachments]
+      operationId: uploadAttachmentDirect
+      summary: Direct multipart upload for files <= 20 MiB
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                stripExif:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Attachment stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+
+  /api/v1/attachments/uploads:
+    post:
+      tags: [Attachments]
+      operationId: initAttachmentUpload
+      summary: Initialize chunked upload session for large attachments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitChunkedUploadRequest'
+      responses:
+        '201':
+          description: Chunked upload session initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InitChunkedUploadEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/attachments/uploads/{uploadId}/parts/{partNumber}:
+    put:
+      tags: [Attachments]
+      operationId: uploadAttachmentPart
+      summary: Upload a single chunk with X-Chunk-SHA256 integrity verification
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: partNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Chunk-SHA256
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Part accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadPartEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/attachments/uploads/{uploadId}/complete:
+    post:
+      tags: [Attachments]
+      operationId: completeAttachmentUpload
+      summary: Merge parts, verify total SHA-256, and commit final attachment
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Attachment committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/attachments/uploads/{uploadId}:
+    delete:
+      tags: [Attachments]
+      operationId: abortAttachmentUpload
+      summary: Abort chunked upload and clean temporary parts
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Upload aborted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/attachments/unused:
+    delete:
+      tags: [Attachments]
+      operationId: purgeUnusedAttachments
+      summary: Batch delete unlinked orphan attachments by explicit attachmentIds list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeUnusedAttachmentsRequest'
+      responses:
+        '200':
+          description: Unused attachments deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgeUnusedAttachmentsEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/attachments/{attachmentId}:
+    get:
+      tags: [Attachments]
+      operationId: getAttachment
+      summary: Get attachment metadata
+      parameters:
+        - $ref: '#/components/parameters/AttachmentIdParam'
+      responses:
+        '200':
+          description: Attachment metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    patch:
+      tags: [Attachments]
+      operationId: updateAttachment
+      summary: Rename attachment display filename
+      parameters:
+        - $ref: '#/components/parameters/AttachmentIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAttachmentRequest'
+      responses:
+        '200':
+          description: Attachment metadata updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+        '422':
+          $ref: '#/components/responses/Error422'
+    delete:
+      tags: [Attachments]
+      operationId: deleteAttachment
+      summary: Delete attachment metadata and physical blob/cache
+      parameters:
+        - $ref: '#/components/parameters/AttachmentIdParam'
+      responses:
+        '200':
+          description: Attachment deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/attachments/{attachmentId}/media-ticket:
+    post:
+      tags: [Attachments]
+      operationId: issueMediaTicket
+      summary: Issue 15-minute single-attachment read-only mediaTicket bound to current session
+      parameters:
+        - $ref: '#/components/parameters/AttachmentIdParam'
+      responses:
+        '201':
+          description: Short-lived media ticket issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaTicketEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/attachments/{attachmentId}/content:
+    get:
+      tags: [Attachments]
+      operationId: getAttachmentContent
+      summary: Stream attachment binary with HTTP 206 Range support (Bearer, media_ticket, or share_token)
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/AttachmentIdParam'
+        - name: media_ticket
+          in: query
+          schema:
+            type: string
+        - name: share_token
+          in: query
+          schema:
+            type: string
+        - name: thumbnail
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: Range
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Full binary stream
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content range stream
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/storage/encryption:
+    get:
+      tags: [AdminStorage]
+      operationId: getAdminStorageEncryption
+      summary: Get global attachment encryption policy, counts, and latest job status
+      responses:
+        '200':
+          description: Attachment encryption policy and stats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageEncryptionStatusEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+
+  /api/v1/admin/storage/encryption/toggle:
+    post:
+      tags: [AdminStorage]
+      operationId: toggleAdminStorageEncryption
+      summary: Enable or disable attachment at-rest encryption (triggers atomic background job)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToggleStorageEncryptionRequest'
+      responses:
+        '202':
+          description: Encryption migration job started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncryptionJobEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          description: Mutually exclusive background job already running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/admin/storage/encryption/jobs/{jobId}:
+    get:
+      tags: [AdminStorage]
+      operationId: getAdminStorageEncryptionJob
+      summary: Get attachment encryption migration job progress
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: Encryption job status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncryptionJobEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/storage/encryption/jobs/{jobId}/events:
+    get:
+      tags: [AdminStorage]
+      operationId: streamAdminStorageEncryptionJobEvents
+      summary: Stream attachment encryption job progress via SSE
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: SSE event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/storage/encryption/jobs/{jobId}/retry:
+    post:
+      tags: [AdminStorage]
+      operationId: retryAdminStorageEncryptionJob
+      summary: Resume/retry remaining files of a paused or failed encryption job
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '202':
+          description: Encryption job resumed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncryptionJobEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+
+  /api/v1/sync/changes:
+    get:
+      tags: [Sync]
+      operationId: getSyncChanges
+      summary: Pull incremental server-first changes ordered by monotonic seq
+      parameters:
+        - name: since_seq
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+      responses:
+        '200':
+          description: Incremental sync changes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncChangesEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '410':
+          $ref: '#/components/responses/Error410'
+
+  /api/v1/sync/events:
+    get:
+      tags: [Sync]
+      operationId: streamSyncEvents
+      summary: Long-lived user-scoped SSE stream for multi-device real-time sync triggers
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: SSE sync trigger stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error401'
+
+  /api/v1/admin/migrations/jobs:
+    get:
+      tags: [AdminMigrations]
+      operationId: listMigrationJobs
+      summary: List historical and active legacy migration jobs
+      parameters:
+        - name: active_only
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Migration job list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+    post:
+      tags: [AdminMigrations]
+      operationId: createMigrationJob
+      summary: Create a legacy migration job (Step 1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMigrationJobRequest'
+      responses:
+        '201':
+          description: Migration job created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+
+  /api/v1/admin/migrations/jobs/{jobId}/uploads/init:
+    post:
+      tags: [AdminMigrations]
+      operationId: initMigrationUpload
+      summary: Initialize chunked upload of source .db, -wal, -shm, or assets.zip (Step 1a)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitMigrationUploadRequest'
+      responses:
+        '201':
+          description: Upload session initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InitChunkedUploadEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/uploads/{uploadId}/parts/{partNumber}:
+    put:
+      tags: [AdminMigrations]
+      operationId: uploadMigrationPart
+      summary: Upload chunk of migration source file with X-Chunk-SHA256 verification
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: partNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Chunk-SHA256
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Chunk accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadPartEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/uploads/{uploadId}/complete:
+    post:
+      tags: [AdminMigrations]
+      operationId: completeMigrationUpload
+      summary: Complete migration source file upload and verify SHA-256
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Migration upload committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/source-path:
+    post:
+      tags: [AdminMigrations]
+      operationId: snapshotMigrationSourcePath
+      summary: Copy restricted local source .db/-wal/-shm triad into isolated snapshot dir (Step 1b)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrationSourcePathRequest'
+      responses:
+        '200':
+          description: Snapshot completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/admin/migrations/jobs/{jobId}/preflight:
+    post:
+      tags: [AdminMigrations]
+      operationId: preflightMigrationJob
+      summary: Execute read-only dry-run preflight inspection on isolated snapshot (Step 2)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: Preflight inspection completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationPreflightEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '412':
+          $ref: '#/components/responses/Error412'
+
+  /api/v1/admin/migrations/jobs/{jobId}/execute:
+    post:
+      tags: [AdminMigrations]
+      operationId: executeMigrationJob
+      summary: Execute legacy migration asynchronously after preflight and mapping (Step 3)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteMigrationRequest'
+      responses:
+        '202':
+          description: Migration execution started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/admin/migrations/jobs/{jobId}:
+    get:
+      tags: [AdminMigrations]
+      operationId: getMigrationJob
+      summary: Query migration job state machine and progress (Step 4)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: Migration job state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/events:
+    get:
+      tags: [AdminMigrations]
+      operationId: streamMigrationJobEvents
+      summary: Stream migration phase progress via SSE (Step 4)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: SSE migration progress stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/cancel:
+    post:
+      tags: [AdminMigrations]
+      operationId: cancelMigrationJob
+      summary: Cancel running migration job, roll back transaction, and clean staging
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: Migration cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationJobEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/report:
+    get:
+      tags: [AdminMigrations]
+      operationId: getMigrationJobReport
+      summary: Fetch redacted reconciliation report as JSON or Markdown (Step 5)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [json, markdown]
+            default: json
+      responses:
+        '200':
+          description: Redacted migration reconciliation report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationReportEnvelope'
+            text/markdown:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/migrations/jobs/{jobId}/staging:
+    delete:
+      tags: [AdminMigrations]
+      operationId: deleteMigrationJobStaging
+      summary: Immediately purge temporary snapshot and staging files for a job (Step 5)
+      parameters:
+        - $ref: '#/components/parameters/JobIdParam'
+      responses:
+        '200':
+          description: Staging cleaned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/me/preferences:
+    get:
+      tags: [Settings]
+      operationId: getMyPreferences
+      summary: Get current user UI and editor preferences
+      responses:
+        '200':
+          description: User preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPreferencesEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    patch:
+      tags: [Settings]
+      operationId: updateMyPreferences
+      summary: Update current user preferences with optimistic locking
+      parameters:
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserPreferencesRequest'
+      responses:
+        '200':
+          description: Updated user preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPreferencesEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/admin/settings:
+    get:
+      tags: [Settings]
+      operationId: getAdminSettings
+      summary: Read instance settings (admin only)
+      responses:
+        '200':
+          description: Instance settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSettingsEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+    patch:
+      tags: [Settings]
+      operationId: updateAdminSettings
+      summary: Update instance settings (excludes additionalScript per DEC-009)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminSettingsRequest'
+      responses:
+        '200':
+          description: Updated instance settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSettingsEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT or mk_pat_...
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: mokki_refresh
+    challengeToken:
+      type: http
+      scheme: bearer
+      bearerFormat: mkn_2fa_ch_...
+
+  parameters:
+    NoteIdParam:
+      name: noteId
+      in: path
+      required: true
+      schema:
+        type: string
+    MindmapIdParam:
+      name: mindmapId
+      in: path
+      required: true
+      schema:
+        type: string
+    AttachmentIdParam:
+      name: attachmentId
+      in: path
+      required: true
+      schema:
+        type: string
+    JobIdParam:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+    CursorParam:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 30
+    IfMatchHeader:
+      name: If-Match
+      in: header
+      schema:
+        type: string
+      description: Optional revision lock header in format "<revision>"
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      schema:
+        type: string
+    XRequestedWithHeader:
+      name: X-Requested-With
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [MokkiNote]
+
+  responses:
+    Error400:
+      description: Bad Request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error401:
+      description: Unauthenticated or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error403:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error404:
+      description: Not Found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error409:
+      description: Conflict or operation in progress
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RevisionConflict409:
+      description: Optimistic locking revision mismatch
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RevisionConflictErrorEnvelope'
+    Error410:
+      description: Resource permanently locked or sync cursor expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error412:
+      description: Precondition failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error413:
+      description: Payload too large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error422:
+      description: Semantic validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error429:
+      description: Rate limited
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Error503:
+      description: Service unavailable during storage migration
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+        serverTime:
+          type: string
+          format: date-time
+        nextCursor:
+          type: [string, 'null']
+        hasMore:
+          type: boolean
+        total:
+          type: integer
+
+    ErrorCode:
+      type: string
+      enum:
+        - INVALID_ARGUMENT
+        - UNAUTHENTICATED
+        - INVALID_CREDENTIALS
+        - FORBIDDEN
+        - NOT_FOUND
+        - REVISION_CONFLICT
+        - ALREADY_EXISTS
+        - OPERATION_IN_PROGRESS
+        - BOOTSTRAP_LOCKED
+        - SYNC_CURSOR_EXPIRED
+        - PRECONDITION_FAILED
+        - PAYLOAD_TOO_LARGE
+        - VALIDATION_ERROR
+        - TWO_FACTOR_REQUIRED
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+        - STORAGE_MIGRATING
+
+    ErrorObject:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        requestId:
+          type: string
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorObject'
+
+    RevisionConflictDetails:
+      type: object
+      required: [entityType, entityId, expectedRevision, serverRevision, serverUpdatedAt, serverSnapshot]
+      properties:
+        entityType:
+          type: string
+        entityId:
+          type: string
+        expectedRevision:
+          type: integer
+        serverRevision:
+          type: integer
+        serverUpdatedAt:
+          type: string
+          format: date-time
+        serverSnapshot:
+          type: object
+          additionalProperties: true
+
+    RevisionConflictErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details, requestId]
+          properties:
+            code:
+              type: string
+              enum: [REVISION_CONFLICT]
+            message:
+              type: string
+            details:
+              $ref: '#/components/schemas/RevisionConflictDetails'
+            requestId:
+              type: string
+
+    TwoFactorRequiredErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details, requestId]
+          properties:
+            code:
+              type: string
+              enum: [TWO_FACTOR_REQUIRED]
+            message:
+              type: string
+            details:
+              type: object
+              required: [challengeToken, expiresAt, methods]
+              properties:
+                challengeToken:
+                  type: string
+                expiresAt:
+                  type: string
+                  format: date-time
+                methods:
+                  type: array
+                  items:
+                    type: string
+                    enum: [totp, recovery_code]
+            requestId:
+              type: string
+
+    AckData:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+
+    AckEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AckData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    HealthData:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+
+    HealthEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/HealthData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    Visibility:
+      type: string
+      description: Mapped to uppercase PRIVATE/PROTECTED/PUBLIC in SQLite storage.
+      enum: [private, protected, public]
+
+    UserRole:
+      type: string
+      enum: [ADMIN, USER]
+
+    UserStatus:
+      type: string
+      enum: [ACTIVE, LOCKED, ARCHIVED]
+
+    ClientType:
+      type: string
+      enum: [web, pwa, windows, macos, android, ios, cli]
+
+    InstanceInfoData:
+      type: object
+      required: [siteTitle, siteDescription, timezone, version, initialized]
+      properties:
+        siteTitle:
+          type: string
+        siteDescription:
+          type: string
+        timezone:
+          type: string
+        version:
+          type: string
+        initialized:
+          type: boolean
+
+    InstanceInfoEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/InstanceInfoData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    BootstrapStatusData:
+      type: object
+      required: [initialized, recoveryKeyConfirmed, setupTokenRequired, version]
+      properties:
+        initialized:
+          type: boolean
+        recoveryKeyConfirmed:
+          type: boolean
+        setupTokenRequired:
+          type: boolean
+        version:
+          type: string
+
+    BootstrapStatusEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/BootstrapStatusData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    BootstrapInitRequest:
+      type: object
+      required: [setupToken, username, password, instanceTimezone]
+      properties:
+        setupToken:
+          type: string
+        username:
+          type: string
+        displayName:
+          type: string
+        password:
+          type: string
+          format: password
+        instanceTimezone:
+          type: string
+
+    BootstrapUserSummary:
+      type: object
+      required: [id, username, role]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    BootstrapInitData:
+      type: object
+      required:
+        - user
+        - accessToken
+        - accessTokenExpiresAt
+        - recoveryKey
+        - recoveryKeyFingerprint
+        - recoveryKeyAcknowledgementRequired
+      properties:
+        user:
+          $ref: '#/components/schemas/BootstrapUserSummary'
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        recoveryKey:
+          type: string
+          description: Returned once at initial database creation and never stored in DB.
+        recoveryKeyFingerprint:
+          type: string
+        recoveryKeyAcknowledgementRequired:
+          type: boolean
+
+    BootstrapInitEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/BootstrapInitData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AcknowledgeRecoveryRequest:
+      type: object
+      required: [recoveryKeyChecksum]
+      properties:
+        recoveryKeyChecksum:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        deviceName:
+          type: string
+        clientType:
+          $ref: '#/components/schemas/ClientType'
+
+    TwoFactorVerifyRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        method:
+          type: string
+          enum: [totp, recovery_code]
+        deviceName:
+          type: string
+        clientType:
+          $ref: '#/components/schemas/ClientType'
+
+    RefreshRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          description: Used only by native/CLI clients instead of mokki_refresh HttpOnly cookie.
+
+    UserMe:
+      type: object
+      required:
+        - id
+        - username
+        - role
+        - status
+        - displayName
+        - email
+        - bio
+        - twoFactorEnabled
+        - recoveryCodesRemaining
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        displayName:
+          type: string
+        email:
+          type: string
+        bio:
+          type: string
+        avatarUrl:
+          type: [string, 'null']
+        twoFactorEnabled:
+          type: boolean
+        recoveryCodesRemaining:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UserMeEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/UserMe'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AuthSessionData:
+      type: object
+      required: [user, accessToken, accessTokenExpiresAt, sessionId]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserMe'
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: [string, 'null']
+        sessionId:
+          type: string
+
+    AuthSessionEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AuthSessionData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UpdateMeRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+        bio:
+          type: string
+        avatarAttachmentId:
+          type: [string, 'null']
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+        totpCode:
+          type: string
+
+    SessionItem:
+      type: object
+      required: [id, deviceName, clientType, userAgent, ipAddress, createdAt, lastSeenAt, expiresAt, isCurrent]
+      properties:
+        id:
+          type: string
+        deviceName:
+          type: string
+        clientType:
+          $ref: '#/components/schemas/ClientType'
+        userAgent:
+          type: string
+        ipAddress:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: boolean
+
+    SessionListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SessionItem'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    PatMetadata:
+      type: object
+      required: [id, name, tokenPrefix, scopes, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        tokenPrefix:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        lastUsedAt:
+          type: [string, 'null']
+          format: date-time
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    PatListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PatMetadata'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreatePatRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        expiresInDays:
+          type: [integer, 'null']
+
+    CreatePatData:
+      type: object
+      required: [token, pat]
+      properties:
+        token:
+          type: string
+        pat:
+          $ref: '#/components/schemas/PatMetadata'
+
+    CreatePatEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/CreatePatData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    TwoFactorStatusData:
+      type: object
+      required: [enabled, recoveryCodesRemaining]
+      properties:
+        enabled:
+          type: boolean
+        recoveryCodesRemaining:
+          type: integer
+        enrolledAt:
+          type: [string, 'null']
+          format: date-time
+
+    TwoFactorStatusEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/TwoFactorStatusData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    TwoFactorSetupData:
+      type: object
+      required: [secret, otpauthUri]
+      properties:
+        secret:
+          type: string
+        otpauthUri:
+          type: string
+
+    TwoFactorSetupEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/TwoFactorSetupData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    TwoFactorCodeRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+
+    DisableTwoFactorRequest:
+      type: object
+      required: [currentPassword, code]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        code:
+          type: string
+
+    RecoveryCodesEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [recoveryCodes]
+          properties:
+            recoveryCodes:
+              type: array
+              items:
+                type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AdminUser:
+      type: object
+      required: [id, username, role, status, displayName, email, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        displayName:
+          type: string
+        email:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AdminUserEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AdminUser'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AdminUserListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AdminUser'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AdminCreateUserRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        password:
+          type: string
+          format: password
+
+    AdminUpdateUserRequest:
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        displayName:
+          type: string
+        newPassword:
+          type: string
+          format: password
+
+    NoteLocation:
+      type: object
+      properties:
+        placeholder:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+
+    NoteProperties:
+      type: object
+      required: [hasLink, hasTaskList, hasCode, hasIncompleteTasks]
+      properties:
+        hasLink:
+          type: boolean
+        hasTaskList:
+          type: boolean
+        hasCode:
+          type: boolean
+        hasIncompleteTasks:
+          type: boolean
+
+    Note:
+      type: object
+      required:
+        - id
+        - ownerId
+        - title
+        - contentMd
+        - status
+        - visibility
+        - isPinned
+        - tags
+        - blurContent
+        - properties
+        - attachmentIds
+        - linkedMindmapIds
+        - commentCount
+        - revision
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        legacyUid:
+          type: [string, 'null']
+        ownerId:
+          type: string
+        title:
+          type: string
+        contentMd:
+          type: string
+        status:
+          type: string
+          enum: [active, archived, deleted]
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        isPinned:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        blurContent:
+          type: boolean
+        tagBgColor:
+          type: [string, 'null']
+        properties:
+          $ref: '#/components/schemas/NoteProperties'
+        location:
+          oneOf:
+            - $ref: '#/components/schemas/NoteLocation'
+            - type: 'null'
+        attachmentIds:
+          type: array
+          items:
+            type: string
+        linkedMindmapIds:
+          type: array
+          items:
+            type: string
+        commentCount:
+          type: integer
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+
+    NoteEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Note'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NoteListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Note'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NoteLinkItem:
+      type: object
+      required: [sourceNoteId, targetNoteId, linkType, targetTitle, targetStatus]
+      properties:
+        sourceNoteId:
+          type: string
+        targetNoteId:
+          type: string
+        linkType:
+          type: string
+          enum: [REFERENCE, EMBED]
+        targetTitle:
+          type: string
+        targetStatus:
+          type: string
+          enum: [active, archived, deleted]
+
+    ReactionSummary:
+      type: object
+      required: [id, userId, emoji, createdAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        emoji:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AttachmentSummary:
+      type: object
+      required: [id, filename, mimeType, plainSizeBytes, encryptionState, blobStatus, contentUrl]
+      properties:
+        id:
+          type: string
+        legacyUid:
+          type: [string, 'null']
+        filename:
+          type: string
+        mimeType:
+          type: string
+        plainSizeBytes:
+          type: integer
+          format: int64
+        encryptionState:
+          type: string
+          enum: [plain, encrypting, encrypted, decrypting]
+        blobStatus:
+          type: string
+          enum: [ready, missing_blob, external]
+        contentUrl:
+          type: string
+
+    LinkedMindmapSummary:
+      type: object
+      required: [mindmapId, title, nodeId, nodeText]
+      properties:
+        mindmapId:
+          type: string
+        title:
+          type: string
+        nodeId:
+          type: string
+        nodeText:
+          type: string
+
+    NoteDetail:
+      allOf:
+        - $ref: '#/components/schemas/Note'
+        - type: object
+          required: [attachments, links, backlinks, linkedMindmaps, reactions]
+          properties:
+            attachments:
+              type: array
+              items:
+                $ref: '#/components/schemas/AttachmentSummary'
+            links:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteLinkItem'
+            backlinks:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteLinkItem'
+            linkedMindmaps:
+              type: array
+              items:
+                $ref: '#/components/schemas/LinkedMindmapSummary'
+            reactions:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReactionSummary'
+
+    NoteDetailEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NoteDetail'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateNoteRequest:
+      type: object
+      required: [contentMd]
+      properties:
+        contentMd:
+          type: string
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        isPinned:
+          type: boolean
+        location:
+          oneOf:
+            - $ref: '#/components/schemas/NoteLocation'
+            - type: 'null'
+        attachmentIds:
+          type: array
+          items:
+            type: string
+        linkedNoteIds:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        clientMutationId:
+          type: string
+
+    UpdateNoteRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+        contentMd:
+          type: string
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        isPinned:
+          type: boolean
+        status:
+          type: string
+          enum: [active, archived]
+        location:
+          oneOf:
+            - $ref: '#/components/schemas/NoteLocation'
+            - type: 'null'
+        attachmentIds:
+          type: array
+          items:
+            type: string
+        linkedNoteIds:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        clientMutationId:
+          type: string
+
+    NoteComment:
+      type: object
+      required: [id, noteId, authorId, contentMd, revision, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        noteId:
+          type: string
+        authorId:
+          type: string
+        parentCommentId:
+          type: [string, 'null']
+        contentMd:
+          type: string
+        attachmentIds:
+          type: array
+          items:
+            type: string
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+
+    CommentEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NoteComment'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CommentListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteComment'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateCommentRequest:
+      type: object
+      required: [contentMd]
+      properties:
+        contentMd:
+          type: string
+        parentCommentId:
+          type: [string, 'null']
+        attachmentIds:
+          type: array
+          items:
+            type: string
+
+    UpdateCommentRequest:
+      type: object
+      required: [contentMd]
+      properties:
+        expectedRevision:
+          type: integer
+        contentMd:
+          type: string
+
+    NoteLinksData:
+      type: object
+      required: [links, backlinks]
+      properties:
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoteLinkItem'
+        backlinks:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoteLinkItem'
+
+    NoteLinksEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NoteLinksData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ReplaceNoteLinksRequest:
+      type: object
+      required: [links]
+      properties:
+        links:
+          type: array
+          items:
+            type: object
+            required: [targetNoteId]
+            properties:
+              targetNoteId:
+                type: string
+              linkType:
+                type: string
+                enum: [REFERENCE, EMBED]
+                default: REFERENCE
+
+    CreateReactionRequest:
+      type: object
+      required: [emoji]
+      properties:
+        emoji:
+          type: string
+
+    ReactionEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReactionSummary'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NoteShare:
+      type: object
+      required: [id, shareToken, noteId, enabled, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        shareToken:
+          type: string
+        noteId:
+          type: string
+        enabled:
+          type: boolean
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+        revokedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    NoteShareEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NoteShare'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NoteShareListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteShare'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateNoteShareRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          default: true
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+
+    UpdateNoteShareRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+
+    PublicShareData:
+      type: object
+      required: [noteId, title, contentMd, tags, attachments, createdAt, updatedAt]
+      properties:
+        noteId:
+          type: string
+        title:
+          type: string
+        contentMd:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttachmentSummary'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PublicShareEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/PublicShareData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    TagItem:
+      type: object
+      required: [id, name, noteCount, blurContent]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        noteCount:
+          type: integer
+        backgroundColor:
+          type: [string, 'null']
+        blurContent:
+          type: boolean
+
+    TagListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/TagItem'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    RenameTagRequest:
+      type: object
+      required: [oldName, newName]
+      properties:
+        oldName:
+          type: string
+        newName:
+          type: string
+
+    RenameTagEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [updatedNotes]
+          properties:
+            updatedNotes:
+              type: integer
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    TagStyle:
+      type: object
+      required: [id, pattern, isRegex, backgroundColor, blurContent, revision, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        pattern:
+          type: string
+        isRegex:
+          type: boolean
+        backgroundColor:
+          type: string
+        blurContent:
+          type: boolean
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TagStyleEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/TagStyle'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    TagStyleListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/TagStyle'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UpsertTagStyleRequest:
+      type: object
+      required: [pattern]
+      properties:
+        expectedRevision:
+          type: integer
+        pattern:
+          type: string
+        isRegex:
+          type: boolean
+          default: false
+        backgroundColor:
+          type: string
+        blurContent:
+          type: boolean
+          default: false
+
+    SavedFilter:
+      type: object
+      required: [id, title, filterExpr, sortOrder, revision, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        filterExpr:
+          type: string
+        sortOrder:
+          type: integer
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SavedFilterEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/SavedFilter'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    SavedFilterListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SavedFilter'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateSavedFilterRequest:
+      type: object
+      required: [title, filterExpr]
+      properties:
+        title:
+          type: string
+        filterExpr:
+          type: string
+        sortOrder:
+          type: integer
+          default: 0
+
+    UpdateSavedFilterRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+        title:
+          type: string
+        filterExpr:
+          type: string
+        sortOrder:
+          type: integer
+
+    CalendarDayCount:
+      type: object
+      required: [date, count]
+      properties:
+        date:
+          type: string
+          format: date
+        count:
+          type: integer
+
+    CalendarStatsEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [timezone, days]
+          properties:
+            timezone:
+              type: string
+            days:
+              type: array
+              items:
+                $ref: '#/components/schemas/CalendarDayCount'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    SearchHit:
+      type: object
+      required: [entityType, entityId, title, snippet, updatedAt]
+      properties:
+        entityType:
+          type: string
+          enum: [note, mindmap]
+        entityId:
+          type: string
+        title:
+          type: string
+        snippet:
+          type: string
+        matchedTags:
+          type: array
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    SearchResultListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SearchHit'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MindmapLayoutType:
+      type: string
+      enum: [mindmap_balanced, logic_right, logic_left, org_down]
+
+    MindmapNodeStyle:
+      type: object
+      additionalProperties: false
+      properties:
+        fill:
+          type: string
+        stroke:
+          type: string
+        textColor:
+          type: string
+        shape:
+          type: string
+          enum: [rounded, pill, underline, rect]
+        icon:
+          type: string
+
+    MindmapNodeV1:
+      type: object
+      required: [nodeId, text, collapsed, linkedNoteIds, children]
+      properties:
+        nodeId:
+          type: string
+        text:
+          type: string
+          maxLength: 1000
+        note:
+          type: string
+          maxLength: 10000
+        collapsed:
+          type: boolean
+        style:
+          $ref: '#/components/schemas/MindmapNodeStyle'
+        linkedNoteIds:
+          type: array
+          items:
+            type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/MindmapNodeV1'
+
+    MindmapSummary:
+      type: object
+      required: [id, title, schemaVersion, layout, nodeCount, linkedNoteCount, status, isPinned, revision, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        schemaVersion:
+          type: integer
+          enum: [1]
+        layout:
+          $ref: '#/components/schemas/MindmapLayoutType'
+        nodeCount:
+          type: integer
+          minimum: 1
+          maximum: 2000
+        linkedNoteCount:
+          type: integer
+        status:
+          type: string
+          enum: [active, archived, deleted]
+        isPinned:
+          type: boolean
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+
+    MindmapDocumentV1:
+      allOf:
+        - $ref: '#/components/schemas/MindmapSummary'
+        - type: object
+          required: [tree]
+          properties:
+            tree:
+              $ref: '#/components/schemas/MindmapNodeV1'
+
+    MindmapEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/MindmapDocumentV1'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MindmapListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MindmapSummary'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateMindmapRequest:
+      type: object
+      required: [title, tree]
+      properties:
+        title:
+          type: string
+        layout:
+          $ref: '#/components/schemas/MindmapLayoutType'
+        tree:
+          $ref: '#/components/schemas/MindmapNodeV1'
+        isPinned:
+          type: boolean
+        clientMutationId:
+          type: string
+
+    UpdateMindmapRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+        title:
+          type: string
+        layout:
+          $ref: '#/components/schemas/MindmapLayoutType'
+        tree:
+          $ref: '#/components/schemas/MindmapNodeV1'
+        status:
+          type: string
+          enum: [active, archived]
+        isPinned:
+          type: boolean
+        clientMutationId:
+          type: string
+
+    MindmapLinkedNoteItem:
+      type: object
+      required: [nodeId, noteId, title, status, updatedAt]
+      properties:
+        nodeId:
+          type: string
+        noteId:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+          enum: [active, archived, deleted]
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+
+    MindmapLinksEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MindmapLinkedNoteItem'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MindmapExportRequest:
+      type: object
+      required: [format]
+      properties:
+        format:
+          type: string
+          enum: [json, markdown, svg, png]
+
+    MindmapExportEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [format, content]
+          properties:
+            format:
+              type: string
+              enum: [json, markdown]
+            content:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    Attachment:
+      type: object
+      required:
+        - id
+        - ownerId
+        - filename
+        - mimeType
+        - plainSizeBytes
+        - plainSha256
+        - storageBackend
+        - blobStatus
+        - encryptionState
+        - keyVersion
+        - revision
+        - contentUrl
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        legacyUid:
+          type: [string, 'null']
+        ownerId:
+          type: string
+        filename:
+          type: string
+        mimeType:
+          type: string
+        plainSizeBytes:
+          type: integer
+          format: int64
+        plainSha256:
+          type: string
+        storageBackend:
+          type: string
+          enum: [LOCAL, S3, EXTERNAL]
+        blobStatus:
+          type: string
+          enum: [ready, missing_blob, external]
+        encryptionState:
+          type: string
+          enum: [plain, encrypting, encrypted, decrypting]
+        keyVersion:
+          type: integer
+        contentUrl:
+          type: string
+        motionMeta:
+          type: object
+          additionalProperties: true
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+
+    AttachmentEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Attachment'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AttachmentListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Attachment'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    InitChunkedUploadRequest:
+      type: object
+      required: [filename, mimeType, totalSize, sha256]
+      properties:
+        filename:
+          type: string
+        mimeType:
+          type: string
+        totalSize:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+
+    InitChunkedUploadData:
+      type: object
+      required: [uploadId, chunkSize, totalParts]
+      properties:
+        uploadId:
+          type: string
+        chunkSize:
+          type: integer
+        totalParts:
+          type: integer
+
+    InitChunkedUploadEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/InitChunkedUploadData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UploadPartEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [partNumber, receivedBytes]
+          properties:
+            partNumber:
+              type: integer
+            receivedBytes:
+              type: integer
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UpdateAttachmentRequest:
+      type: object
+      required: [filename]
+      properties:
+        expectedRevision:
+          type: integer
+        filename:
+          type: string
+
+    PurgeUnusedAttachmentsRequest:
+      type: object
+      required: [attachmentIds]
+      properties:
+        attachmentIds:
+          type: array
+          items:
+            type: string
+
+    PurgeUnusedAttachmentsEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [deletedCount]
+          properties:
+            deletedCount:
+              type: integer
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MediaTicketData:
+      type: object
+      required: [mediaTicket, expiresAt]
+      properties:
+        mediaTicket:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    MediaTicketEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/MediaTicketData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    EncryptionJob:
+      type: object
+      required: [jobId, targetState, targetKeyVersion, status, totalFiles, processedFiles, failedFiles, startedAt, updatedAt]
+      properties:
+        jobId:
+          type: string
+        targetState:
+          type: string
+          enum: [encrypted, plain]
+        targetKeyVersion:
+          type: integer
+        status:
+          type: string
+          enum: [running, paused, completed, failed]
+        totalFiles:
+          type: integer
+        processedFiles:
+          type: integer
+        failedFiles:
+          type: integer
+        failedAttachmentIds:
+          type: array
+          items:
+            type: string
+        lastError:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+
+    EncryptionJobEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/EncryptionJob'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    StorageEncryptionStatusData:
+      type: object
+      required: [encryptionEnabled, activeKeyVersion, counts]
+      properties:
+        encryptionEnabled:
+          type: boolean
+        activeKeyVersion:
+          type: integer
+        counts:
+          type: object
+          required: [plain, encrypting, encrypted, decrypting]
+          properties:
+            plain:
+              type: integer
+            encrypting:
+              type: integer
+            encrypted:
+              type: integer
+            decrypting:
+              type: integer
+        latestJob:
+          oneOf:
+            - $ref: '#/components/schemas/EncryptionJob'
+            - type: 'null'
+
+    StorageEncryptionStatusEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/StorageEncryptionStatusData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ToggleStorageEncryptionRequest:
+      type: object
+      required: [enabled, confirmPassword]
+      properties:
+        enabled:
+          type: boolean
+        confirmPassword:
+          type: string
+          format: password
+
+    SyncChangeItem:
+      type: object
+      required: [seq, entityType, entityId, op, revision, occurredAt]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        entityType:
+          type: string
+          enum:
+            - note
+            - note_comment
+            - mindmap
+            - attachment
+            - tag
+            - tag_style
+            - saved_filter
+            - note_share
+            - user_preference
+        entityId:
+          type: string
+        op:
+          type: string
+          enum: [upsert, delete]
+        revision:
+          type: integer
+        occurredAt:
+          type: string
+          format: date-time
+        payload:
+          type: [object, 'null']
+          additionalProperties: true
+
+    SyncChangesData:
+      type: object
+      required: [changes, latestSeq, minRetainedSeq, hasMore]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncChangeItem'
+        latestSeq:
+          type: integer
+          format: int64
+        minRetainedSeq:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    SyncChangesEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/SyncChangesData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MigrationJobStatus:
+      type: string
+      enum:
+        - created
+        - uploading
+        - snapshotted
+        - preflight_ok
+        - preflight_failed
+        - running
+        - completed
+        - failed
+        - rolled_back
+        - cancelled
+
+    MigrationJob:
+      type: object
+      required: [jobId, sourceKind, status, walMissingWarning, sourceWalPresent, sharePolicy, createdAt, updatedAt]
+      properties:
+        jobId:
+          type: string
+        sourceKind:
+          type: string
+          enum: [mymemos, chouchou]
+        sourceSchemaVer:
+          type: string
+        sourceDbSha256:
+          type: string
+        sourceWalPresent:
+          type: boolean
+        walMissingWarning:
+          type: boolean
+        sourceFingerprint:
+          type: string
+        status:
+          $ref: '#/components/schemas/MigrationJobStatus'
+        sharePolicy:
+          type: string
+          enum: [disable_all, preserve_active]
+        phase:
+          type: string
+        progressPercent:
+          type: integer
+        errorMessage:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+
+    MigrationJobEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/MigrationJob'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MigrationJobListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MigrationJob'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateMigrationJobRequest:
+      type: object
+      required: [sourceKind, ingestMode]
+      properties:
+        sourceKind:
+          type: string
+          enum: [mymemos, chouchou]
+        ingestMode:
+          type: string
+          enum: [upload, server_path]
+
+    InitMigrationUploadRequest:
+      type: object
+      required: [fileRole, filename, totalSize, sha256]
+      properties:
+        fileRole:
+          type: string
+          enum: [db, wal, shm, assets_zip]
+        filename:
+          type: string
+        totalSize:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+
+    MigrationSourcePathRequest:
+      type: object
+      required: [dbPath]
+      properties:
+        dbPath:
+          type: string
+        assetsDir:
+          type: [string, 'null']
+
+    LegacyUserSummary:
+      type: object
+      required: [legacyUserId, username, role, noteCount]
+      properties:
+        legacyUserId:
+          type: string
+        username:
+          type: string
+        role:
+          type: string
+        noteCount:
+          type: integer
+
+    MigrationPreflightData:
+      type: object
+      required:
+        - jobId
+        - status
+        - walMissingWarning
+        - integrityCheckOk
+        - tableCounts
+        - duplicateHits
+        - legacyUsers
+        - legacyShareCount
+        - unknownTables
+      properties:
+        jobId:
+          type: string
+        status:
+          $ref: '#/components/schemas/MigrationJobStatus'
+        sourceSchemaVer:
+          type: string
+        walMissingWarning:
+          type: boolean
+        integrityCheckOk:
+          type: boolean
+        tableCounts:
+          type: object
+          additionalProperties:
+            type: integer
+        duplicateHits:
+          type: integer
+        orphanAttachments:
+          type: integer
+        missingBlobCount:
+          type: integer
+        legacyUsers:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegacyUserSummary'
+        legacyShareCount:
+          type: integer
+        unknownTables:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+
+    MigrationPreflightEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/MigrationPreflightData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UserMappingRule:
+      type: object
+      required: [legacyUserId, targetMode]
+      properties:
+        legacyUserId:
+          type: string
+        targetMode:
+          type: string
+          enum: [merge_to_admin, create_locked_user]
+        targetUserId:
+          type: [string, 'null']
+
+    ExecuteMigrationRequest:
+      type: object
+      required: [acknowledgeWalWarning, duplicatePolicy, userMappings, sharePolicy]
+      properties:
+        acknowledgeWalWarning:
+          type: boolean
+        duplicatePolicy:
+          type: string
+          enum: [skip_existing]
+        userMappings:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserMappingRule'
+        sharePolicy:
+          type: string
+          enum: [disable_all, preserve_active]
+
+    MigrationReportEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          additionalProperties: true
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UserPreferences:
+      type: object
+      required:
+        - locale
+        - appearance
+        - material
+        - palette
+        - defaultVisibility
+        - weekStartDay
+        - editorMode
+        - revision
+        - updatedAt
+      properties:
+        locale:
+          type: string
+          enum: [zh-Hans, en]
+        appearance:
+          type: string
+          enum: [system, light, dark]
+        material:
+          type: string
+          enum: [glass, solid]
+        palette:
+          type: string
+          enum: [mokki, ocean, forest, sakura, sunset, lavender, midnight]
+        defaultVisibility:
+          $ref: '#/components/schemas/Visibility'
+        weekStartDay:
+          type: integer
+          minimum: 0
+          maximum: 6
+        editorMode:
+          type: string
+          enum: [split, source, preview]
+        revision:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+
+    UserPreferencesEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/UserPreferences'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UpdateUserPreferencesRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+        locale:
+          type: string
+          enum: [zh-Hans, en]
+        appearance:
+          type: string
+          enum: [system, light, dark]
+        material:
+          type: string
+          enum: [glass, solid]
+        palette:
+          type: string
+          enum: [mokki, ocean, forest, sakura, sunset, lavender, midnight]
+        defaultVisibility:
+          $ref: '#/components/schemas/Visibility'
+        weekStartDay:
+          type: integer
+          minimum: 0
+          maximum: 6
+        editorMode:
+          type: string
+          enum: [split, source, preview]
+
+    AdminSettings:
+      type: object
+      required:
+        - siteTitle
+        - siteDescription
+        - instanceTimezone
+        - maxUploadSizeMb
+        - defaultContentLengthLimit
+        - defaultReactions
+      properties:
+        siteTitle:
+          type: string
+        siteDescription:
+          type: string
+        instanceTimezone:
+          type: string
+        maxUploadSizeMb:
+          type: integer
+        defaultContentLengthLimit:
+          type: integer
+        defaultReactions:
+          type: array
+          items:
+            type: string
+
+    AdminSettingsEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AdminSettings'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UpdateAdminSettingsRequest:
+      type: object
+      properties:
+        siteTitle:
+          type: string
+        siteDescription:
+          type: string
+        instanceTimezone:
+          type: string
+        maxUploadSizeMb:
+          type: integer
+          minimum: 1
+        defaultContentLengthLimit:
+          type: integer
+          minimum: 1024
+        defaultReactions:
+          type: array
+          items:
+            type: string

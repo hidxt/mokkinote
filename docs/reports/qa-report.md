@@ -365,3 +365,32 @@
    - 对齐 `attachments.blob_status`（`'ready' | 'missing_blob' | 'external'`）、`import_jobs.status` 10 态枚举、全局 `camelCase` JSON 响应信封、`web/public/icons/` 衍生路径与 PWA Maskable `66%` 安全区；
    - 新增 `TEST_PLAN.md` 第 5.5 节《前端自动化测试稳定钩子规范（`data-testid` Contract）》。
 4. **QA 最终评审结论**：**PASS（无阻塞性架构或安全缺陷，具备提交用户审批并进入 Phase 4 的完整条件）**。
+
+---
+
+## 9. Phase 4 里程碑 M1 QA 自动化验证报告（T4-M1-QA）
+
+- **执行日期**：2026-11-22
+- **测试工具链**：Go `1.27.0 windows/amd64` + MinGW-w64 GCC `16.2.0`（UCRT POSIX，`CGO_ENABLED=1`）+ SQLCipher `4.4.2 community` + Python `3.15.2`（`sqlite3 3.53.4`，用于 `F10` 未 checkpoint 的 `-wal`/`-shm` 夹具生成）
+- **复现命令**：
+  ```powershell
+  $env:PATH = "C:\Users\auzasr\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+  $env:CGO_ENABLED = "1"
+  $env:CGO_CFLAGS = "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1"
+  Set-Location "mokkinote"
+  go test -race -tags "sqlite_fts5" -count=1 -v ./tests/fixtures/mymemosgen ./tests/gate00 ./tests/m1_security
+  ```
+
+### 9.1 已落地的 M1 自动化测试套件与实测结果
+
+| 测试包 / 文件 | 核心测试用例 | 覆盖门禁 / 安全红线 | 实测耗时 (`-race -count=1`) | 结果 |
+| :--- | :--- | :--- | :--- | :--- |
+| `tests/fixtures/mymemosgen` (`schema_sql.go`, `generator.go`, `generator_test.go`) | `TestGenerateAllFixturesAndVerifyIntegrity` | 动态在 `t.TempDir()` 内构造 `F1`~`F10` 共 10 套旧库合成夹具（含 `F1` v0.28.1 全量、`F2` v0.18.0、`F3` v0.22.0、`F4` v0.26.0、`F5` chouchou v0.28.5 26 表、`F6` 空库、`F7` 缺失附件与绝对路径异常、`F8` 坏 JSON/孤儿外键/NUL 字节、`F9` 未知自定义列/表/触发器、`F10` 未 checkpoint 的 `.db`+`-wal`+`-shm` 三件套与缺失 `-wal` 损坏变体） | `14.65s` | **PASS** |
+| `tests/gate00/compliance_test.go` | `TestGate01_OldRepositoriesStrictlyReadOnly`<br>`TestGate02_AppPngIntegrityAndDerivedIcons`<br>`TestGate03_ZeroSensitiveFilesTrackedOrUnignored` | `GATE-01`（`old/mymemos` 与 `old/chouchou` `git --no-optional-locks status --porcelain` 为空）<br>`GATE-02`（`mokkinote/app.png` SHA-256 = `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A` 且衍生图标完整）<br>`GATE-03`（零 `.db`/`.sqlite*`/`.key`/`.env` 泄漏） | `1.60s`<br>`0.07s`<br>`0.65s` | **PASS** |
+| `tests/gate00/sqlcipher_gate00_test.go` | `TestGate00_SQLCipherCGOAndFormatVerification` | `GATE-00`、`TC-SEC-S02-A`、`TC-SEC-S03-A/B`、`TC-SEC-S07-A`、`TC-SEC-S16-A`：验证 `PRAGMA cipher_version` (`4.4.2 community`)、`0001_init.sql` 迁移（含 FTS5 虚拟表）、`PRAGMA temp_store = 2 (MEMORY)`、落地 `.db` 与 `.db-wal` 零明文 Canary 且文件头非 `"SQLite format 3\x00"`、错密钥/零密钥 Fail-Closed (`ErrDatabaseLockedOrWrongKey`) 且文件 SHA-256 零改动、同进程 `OpenLegacyReadOnly` 只读打开 `F1` 明文旧库且原文件 SHA-256 零改动 | `1.51s` | **PASS** |
+| `tests/m1_security/m1_security_test.go` | `TestM1_S01_S04_S05_S06_KeySeparation_Backup_Rekey_And_RecoveryAfterRekey` | `TC-SEC-S01-A`（`ErrMasterKeyCoLocated` 密钥与数据目录物理分离）、`TC-SEC-S05-A`（`BackupEncrypted` 密文备份校验）、`TC-SEC-S04-A` & `TC-SEC-S06-AFTER-REKEY`（B1：默认生成新 `RecoveryKey` 并重置 `recovery_key_confirmed=0` 模式 + `--preserve-recovery-key` 保留模式下的 `RekeyDatabase` 后裸机 `RecoverManifest` 恢复闭环） | `4.81s` | **PASS** |
+| `tests/m1_security/m1_security_test.go` | `TestM1_S10_ChunkedAEAD_StreamingRange_And_TamperResistance` | `TC-SEC-S10-A/B/C/D`：64 KiB 分块 AES-256-GCM 流式加解密 (`MOKKIENC`)、跨块 HTTP 206 `DecryptRange [60000..140000]`、块重排/尾块截断/跨附件与跨用户 AAD 替换/单比特翻转攻击 Fail-Closed 拦截 | `0.05s` | **PASS** |
+| `tests/m1_security/m1_security_test.go` | `TestM1_S12_ConcurrentBootstrapRace_And_SetupToken` | `TC-SEC-S12-A/B/C` & `M4`：错 `Setup Token` 拦截、非 HTTPS 非 Loopback 远端明文传输 `ErrInsecureTransport` 拦截、20 并发 Goroutine 抢注 `InitAdmin`（`-race` 下严格 1 成功 19 拒绝且 `users` 表仅 1 名 ADMIN）、二次调用返回 `ErrBootstrapLocked` | `31.10s` | **PASS** |
+| `tests/m1_security/m1_security_test.go` | `TestM1_S13_S14_S15_TOTPConcurrentReplay_PersistentRateLimit_MediaTicket_And_OfflineCLI` | `TC-SEC-S13-A/C`、`TC-SEC-S14-A/B/C/D/E`、`TC-SEC-S15-B`：Argon2id PHC 哈希校验、2FA 登录返回 `TwoFactorChallengeError`、M8 单次输错 TOTP 不销毁 `challengeToken`、10 并发 Goroutine 同码重放 TOTP 数据库 CAS 严格 1 成功 9 拒绝、15m `media-ticket` 跨附件 `ErrForbidden` 与会话登出即时失效、恢复码单次消费、未配置 `TRUSTED_PROXIES` 时忽略伪造 `X-Forwarded-For`、`(IP, account)` 隔离限流且服务重启后持久化保持锁定、`OfflineResetTwoFactor` 本地 CLI 应急重置并吊销 PAT | `25.66s` | **PASS** |
+| `tests/m1_security/m1_security_test.go` | `TestM1_HTTPAPI_CSRF_PATPrivilege_And_ErrorEnvelope` | `TC-SEC-S13-B`、`TC-SEC-S18`、`TC-SEC-S21-A/B`、`B3`：HTTP 层安全响应头、`RedactQuerySecrets` URL 敏感参数脱敏、`POST /api/v1/bootstrap/init` `201` -> 二次调用 `410 BOOTSTRAP_LOCKED`、Cookie 刷新缺失 `X-Requested-With: MokkiNote` 或跨域 `Origin` 返回 `403 FORBIDDEN`、PAT 调用交互式 JWT 专属接口（`POST /api/v1/auth/tokens`）返回 `403 FORBIDDEN` | `6.31s` | **PASS** |
+

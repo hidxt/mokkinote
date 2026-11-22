@@ -35,6 +35,7 @@
 *.chouchou-ledger
 
 # Build & tool caches
+*.exe
 /dist/
 /build/
 /bin/
