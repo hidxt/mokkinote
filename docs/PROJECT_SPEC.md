@@ -1,6 +1,6 @@
 # MokkiNote（默栖）产品需求与完整功能清单 (`PROJECT_SPEC.md`)
 
-> 文档版本：v0.1（Phase 1 审计基线草案，待用户审批后在 Phase 2 冻结为 v1.0）  
+> 文档版本：v0.2（已纳入用户批准的 DEC-009 Q1–Q8 范围锁定，待 Phase 3 交叉评审后冻结为 v1.0）  
 > 文档负责人：项目经理（汇总 `@frontend`、`@ui-ux`、`@architect`、`@backend`、`@qa`、`@planner-advisor` 审计成果）  
 > 最后更新：2026-11-22
 
@@ -82,6 +82,12 @@
 
 ---
 
-## 4. 待用户确认事项
+## 4. 已批准的范围锁定与用户决策摘要（DEC-009）
 
-详见 Phase 1 汇报中的《待用户确认决策清单》（覆盖真实库样本策略、生产运行版本确认、`chouchou`/`mymemos` 扩展功能取舍、思维导图边界、SQLCipher CGO 约束、UI 默认色板与编辑器形态、旧账号映射及首启 Setup Token 等）。用户批准前不删除任何旧功能、不进入大规模开发。
+以下范围已于 2026-11-22 获用户正式批准（详见 `DECISIONS.md` DEC-009）：
+1. **生产基线**：用户确认当前生产实际运行 `mymemos`；采纳 `F1`~`F10` 合成夹具 + 无正文 `.schema` 采样 + 真库副本演练三层验证。
+2. **功能范围锁定**：
+   - **首期交付**：核心笔记流/评论/双链/反应/分享、多级标签树与配色/防窥模糊、日历热力图（实例 IANA 时区）、CodeMirror 6 + `remark/rehype` 实时分栏 Markdown 编辑器、独立文档型传统层级思维导图（含节点关联笔记与手机端大纲+画布浏览）、附件媒体库（含纯录音附件，默认明文 + 管理员可选分块 AEAD 静态加密）、首次管理员初始化防并发抢注 + Setup Token + TOTP 2FA、多设备 `sync_seq` + `409 Conflict` 冲突三选一保护、Web 端 `mymemos` 5 步无损迁移向导与完整性报告、源自 `app.png` 灰绿嫩芽 + 暖桃书签的现代磨砂玻璃 UI（外观 × 材质 × 6+1 色板）。
+   - **迁移无损归档、首期暂缓活跃 UI**：`chouchou` 增量（念念 AI 日记、加密账本、私人背景图）与 `mymemos` 边缘功能（AI 写作助手、STT 转写、Leaflet 地图、Webhook、OAuth2 SSO、Explore 广场）。
+   - **已获用户明确批准移除**：高危存储型 XSS 风险的 `additionalScript` 任意 JS 注入；首阶段不沿用 `desktop/windows` C# 在线薄壳。
+

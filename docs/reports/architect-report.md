@@ -240,3 +240,47 @@ MokkiNote 定位为**独立设计、全项目仅 SQLite + SQLCipher、支持统�
 
 ---
 *本报告所有技术结论均核实自 `old/mymemos` 与 `old/chouchou` 源码与 Git 提交历史，未做未经验证的推断。*
+
+
+---
+
+## 6. Phase 2 总体设计与本地工具链实测记录（2026-11-22）
+
+### 6.1 本地工具链只读实测命令与输出证据
+
+在 Phase 2 选型前，在工作区根目录执行只读探测命令核实当前 Windows 开发机真实环境：
+
+1. **工具链与编译器探测**：
+   - 命令：`go version; go env CGO_ENABLED CC GOOS GOARCH; node -v; pnpm -v; python --version; rustc --version; sqlite3 --version; docker --version; git --version; where.exe gcc clang cl zig 2>$null; Test-Path "C:\msys64"; Test-Path "C:\mingw64"; Test-Path "C:\Program Files\LLVM"; Test-Path "C:\Program Files\Microsoft Visual Studio"`
+   - 实测结果：
+     - `go version go1.27.4 windows/amd64`（`CGO_ENABLED=0`，`CC=gcc`）
+     - `node v26.13.1`、`npm 11.20.0`、`npx` 可用；`pnpm` 与 `corepack` 未安装
+     - `Python 3.15.2`（内建 `sqlite3: 3.53.4`）
+     - `rustc 1.100.0 (0ef1bc386 2026-11-09)`（`host: x86_64-pc-windows-msvc`）
+     - `git version 2.56.1.windows.1`
+     - `gcc` / `clang` / `g++` / `cl` / `zig` / `link` / `sqlite3` CLI / `docker` / `wsl` 均未就绪（`C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools` 目录存在但未检测到 `cl.exe`）。
+2. **结论对构建的影响**：
+   - 本机已具备 Go 1.27.4 + Node v26.13.1，完全满足后端与前端设计基线；
+   - 因 DEC-009 Q5 选定**标准 SQLCipher 4 CGO 绑定**，在进入 Phase 4 M1 编码编译前，须在本机安装 MSYS2 UCRT64 `mingw-w64-ucrt-x86_64-gcc`（并补齐 `pnpm` 或在前端兼容 `npm`），或在 Linux/Docker CI 环境下执行 CGO 交叉/容器编译。
+
+### 6.2 Phase 2 交付文档与核心定稿摘要
+
+本阶段严格遵循文件所有权完成两份核心设计文档（v1.0 Draft）与本报告追加记录：
+
+1. **[ARCHITECTURE.md](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docs/ARCHITECTURE.md)**（v1.0 Draft）：
+   - 确立 **Go 1.27 + `chi/v5` + 标准 SQLCipher 4 CGO + React 19 / Vite / Tailwind v4 / CodeMirror 6 / `openapi-typescript`** 独立技术栈，彻底摒弃旧版 ConnectRPC + gRPC-Gateway + Echo 三协议栈，统一收口为 **`/api/v1/*` REST + OpenAPI 3.1 + `/api/v1/sync/events` SSE**。
+   - 完成分层架构图与首次初始化/2FA 时序图（`BEGIN IMMEDIATE` + `Setup Token` + `Argon2id` + TOTP 条件更新防重放）。
+   - 冻结 **Server-First 多设备同步协议**（同事务写入 `sync_change_log.seq`、`expected_revision`/`If-Match` 触发 `409 Conflict` 返回服务端快照、7 日 `idempotency_records` 去重、90 日墓碑保留与 `410 SYNC_CURSOR_EXPIRED` 重建）。
+   - 冻结 **可选附件 64 KiB 分块 AEAD 加密协议**（32B 文件头 `MOKKIENC`、`NoncePrefix(8B)||uint32(chunk_index)`、严格 AAD 绑定防篡改/互换、支持 HTTP `206 Range` 拖动播放，开启后禁磁盘明文缩略图）。
+   - 明确 `old/mymemos` 三件套只读快照迁移引擎及 `mokkinote/app.png` 衍生目录规范（`assets/branding/` + `web/public/icons/`）。
+
+2. **[DATABASE_SPEC.md](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docs/DATABASE_SPEC.md)**（v1.0 Draft）：
+   - 冻结 SQLCipher 4 连接序列（`PRAGMA key`、`cipher_compatibility=4`、`cipher_page_size=4096`、`cipher_plaintext_header_size=0`、`cipher_memory_security=ON`、`SELECT count(*) FROM sqlite_master;` fail-closed 验真、`foreign_keys=ON`、`journal_mode=WAL`、`temp_store=MEMORY`、`mmap_size=0`），以及 `WritePool(MaxOpenConns=1)` + `ReadPool` + 无密钥只读 `LegacyImportPool` 三池分离。
+   - 确立库外 `KEK_master` + `DEK_db` + `KEK_attach` + `RecoveryKey` 双路径解封与 `VACUUM INTO` 加密备份 + 离线 `PRAGMA rekey` 流程。
+   - 输出完全独立于 Memos 的 **29 张规范化表 + 1 张 `notes_fts` FTS5 虚表 DDL**（包含简报指定的 27 张核心表，以及架构评估新增的 2 张一致性必备表 **`attachment_encryption_jobs`** 与 **`idempotency_records`**）。
+
+### 6.3 面向团队的 Phase 3 交叉对齐提示
+
+- **`@backend`**：`DATABASE_SPEC.md` 已在简报 27 表基础上新增 `attachment_encryption_jobs` 与 `idempotency_records` 及 `notes_fts` 虚表，所有实体主键采用 UUID `TEXT`、时间戳采用 UTC Unix 毫秒整数（`*_ms`），`API_SPEC.md` / `MIGRATION_SPEC.md` / `SECURITY.md` 请直接对齐上述表名与字段契约。
+- **`@frontend`**：`ARCHITECTURE.md` 已冻结 `/api/v1` + OpenAPI 3.1 + SSE（`sync_hint`）及 `409 Conflict`（`REVISION_CONFLICT` + `server_revision` + `server_snapshot`）契约、`mindmaps` 独立树表与 `mindmap_note_links` 双向关联模型、以及 `web/public/icons/` 衍生图标路径。
+- **`@qa`**：本机工具链实测未见 `gcc`/`pnpm`/`docker`，建议 `TEST_PLAN.md` 的 CI/本地质量门禁明确列出 CGO `gcc`（MSYS2/MinGW-w64 或 Linux CI）前置检查，并覆盖 `MIG-01`~`MIG-12`、`SEC-01`~`SEC-12` 与新表 `idempotency_records` / `attachment_encryption_jobs` 的故障注入验证。

@@ -67,3 +67,31 @@
   - **Q7（初始化、旧账号与旧分享）**：首启启用数据库级防并发抢注 + 一次性 `Setup Token`；单用户旧库默认归属新管理员并保留原创建者元数据，多用户可在向导选择“归集”或“锁定态受限用户”；旧 `memo_share` 默认禁用态导入（向导可勾选保持生效）；旧会话/PAT/密码/明文外部 Key 一律不迁移。
   - **Q8（UI 色板与 Git 本地提交）**：① 默认采用源自 `app.png` 的灰绿嫩芽（`#5F745B`）+ 暖桃书签（`#D68D78`）温润磨砂玻璃风，支持“外观 × 材质 × 色板”切换；② 授权在 `mokkinote` 仓库执行 Phase 0-1 本地 Git 提交（纳入 `.gitignore`、`app.png`、`docs/`），**不执行 `git push`**。
 
+## DEC-010：Phase 2-3 总体设计交叉评审收口与临时规划顾问协作终止
+
+- **日期**：2026-11-22（Phase 3 出口）
+- **参与方**：`architect`、`backend`、`frontend`、`ui-ux`、`qa`、`planner-advisor`、`coordinator`
+- **关键评审与收口决策**：
+  1. **独立技术栈锁定**：后端采用 Go 1.27 + `chi/v5` + 标准 SQLCipher 4 CGO 绑定（双池 + 同进程无密钥只读旧库快照）；前端采用 React 19 + TypeScript + Vite + Tailwind v4 + CodeMirror 6 + `remark/rehype` + 独立 `d3-flextree/SVG` 适配层思维导图；前端包管理器锁定为本机预装的 **`npm`**（`npm 11.20.0`）。
+  2. **独立数据库与契约冻结**：确定 29 张规范化表 + 1 张 `notes_fts` 虚表；统一 SQL 列名 `snake_case`、HTTP JSON `camelCase`、查询参数 `snake_case`；提升 `attachments.blob_status` 为显式列、统一 `import_jobs.status` 10 态枚举、锁定 `409 REVISION_CONFLICT`（`serverRevision`/`serverSnapshot`）与 `410 SYNC_CURSOR_EXPIRED`、锁定衍生图标目录 `web/public/icons/` 与 `assets/branding/`。
+  3. **全部安全 Blocker（B1–B4）与 Major（M1–M8）闭合**：
+     - `mokkinote keys rekey-db` 轮换同步重生成或 stdin 重封装 `RecoveryKey`（附 `TC-SEC-S06-AFTER-REKEY`）；
+     - S9 附件切换顺序冻结为 `写.tmp+fsync → 校验plain_sha256 → rename+fsync(parent_dir) → COMMIT → unlink`，`encrypting` 期间读原明文；
+     - `media-ticket` 设为 15 分钟有效单附件会话绑定票据（长音视频自动续签、会话吊销/`token_version` 递增即时失效、`Referrer-Policy: no-referrer`、日志 `media_ticket=[REDACTED]`）；
+     - 统一离线 CLI 命令名（`mokkinote admin reset-2fa`、`mokkinote keys rekey-db`）；
+     - 补充 `MOKKINOTE_TRUSTED_PROXIES`、`import_jobs` ↔ `attachment_encryption_jobs` 全局互斥（`409 OPERATION_IN_PROGRESS`）、`RecoveryKey` 仅限 HTTPS/loopback 展示、SSD/CoW 无法保证物理安全擦除的诚实声明。
+  4. **临时规划顾问结束协作**：`planner-advisor`（`claude-opus-5-5-medium`）已完成初期规划与 Phase 3 安全/交付终审，按项目章程于 2026-11-22 20:13 正式终止协作（`killed`），其完整报告保留于 `docs/reports/claude-advisor-report.md`。
+  5. **待用户批准项（进入 Phase 4 前置门禁）**：① 本机 Windows 缺少 C 编译器，需用户确认是否授权安装 MSYS2 `mingw-w64-ucrt-x86_64-gcc`（以启用官方 SQLCipher 4 CGO 与 `go test -race` 门禁 `GATE-00`）；② 批准总体设计方案与 Phase 2-3 本地文档提交后启动 Phase 4 分阶段开发。
+
+## DEC-011：用户正式批准 Phase 2–3 总体设计并授权启动 Phase 4（含方案 A 工具链）
+
+- **日期**：2026-11-22（Phase 3 出口 → Phase 4 M1 启动）
+- **审批人**：用户（书面确认）
+- **批准内容**：
+  1. **批准 Phase 2–3 总体设计方案**，并授权执行 Phase 2–3 本地文档 Git 提交（不执行 `git push`），进入 Phase 4 分阶段开发。
+  2. **批准方案 A（Windows GCC / SQLCipher CGO 工具链）**：授权在本机准备 Windows GCC（MinGW-w64 UCRT64）以原生编译官方 SQLCipher 4 CGO 与运行 `CGO_ENABLED=1 go test -race`（门禁 `GATE-00`）。
+  3. **确认知悉安全运维边界**：① 开启附件静态加密不回溯清理历史备份，SSD/CoW 下无法保证旧明文物理覆写擦除；② `rekey-db` 前的历史加密备份需保留对应版本密钥/恢复包；③ 完成 L3 真库只读副本演练前禁止对生产数据执行迁移。
+  4. **真库采样状态**：用户当前暂不便提供 `.schema` 样本；严格遵循诚实原则，以 `F1`~`F10` 十大合成夹具推进研发与自动化验收，在取得真库样本完成 L3 演练前持续如实标注“合成通过 / 真库待验”。
+
+
+

@@ -293,3 +293,26 @@ Get-ChildItem -LiteralPath "...\old\mymemos\store\migration\sqlite" -Recurse -Fi
 | **B4** | **旧附件 S3 / 绝对路径处理策略** | `mymemos` 迁移器附件导入体验 | 对 `LOCAL` 绝对路径提供旧数据目录根路径映射 + 安全前缀回退匹配；对 `S3` 默认保留元数据且脱敏跳过 Secret，是否需要支持迁移时输入 S3 凭证自动拉取回本地需确认。 |
 | **B5** | **SQLCipher 驱动与构建链路选型** | Phase 2 后端技术栈（Go CGO SQLCipher vs 其他语言/驱动）与 Windows/Linux 打包 | 需与 `@architect` 在 Phase 2 联合验证真 SQLCipher + 同进程读取明文 SQLite 旧库在 Windows 与 Linux 下的构建、测试与性能表现。 |
 | **B6** | **首启防抢注 Setup Token 机制** | 首次管理员初始化 UX 与部署运维 | 推荐启用首启一次性 Setup Token（控制台日志打印 / 环境变量可配），兼顾本地一键体验与公网部署防抢注安全。 |
+
+
+---
+
+## 6. Phase 2 总体设计交付摘要（T2-02，2026-11-22）
+
+依据用户批准的 `DECISIONS.md`（DEC-009 Q1–Q8）及架构师定稿的 `ARCHITECTURE.md`、`DATABASE_SPEC.md`（29 表 + `notes_fts`），后端已完成 Phase 2 全部 3 份核心设计文档的 v1.0 Draft 撰写与全链路对齐：
+
+1. **`mokkinote/docs/API_SPEC.md`（v1.0 Draft）**：
+   - 冻结面向 Web/PWA 及未来 Windows/macOS/Android/iOS 客户端的统一版本化 REST `/api/v1` + SSE（`/api/v1/sync/events`、迁移与加密作业 SSE）契约。
+   - 统一响应信封、`REVISION_CONFLICT`（`409` + `serverRevision` + `serverSnapshot`）、`SYNC_CURSOR_EXPIRED`（`410`）、`TWO_FACTOR_REQUIRED`（`428` + 5 分钟单用途 `challengeToken`）、`BOOTSTRAP_LOCKED`（`410`）、`Idempotency-Key` 写幂等键、`Cache-Control: private, no-store` 全局禁缓存头。
+   - 完整覆盖 7 大业务域端点，并与 `@frontend`/`@ui-ux`/`@architect` 同步对齐：`data-material`（`material: glass|solid`）、`4 MiB` + `X-Chunk-SHA256` 分片上传、思维导图树校验上限（`depth <= 32`、`nodes <= 2000`、`<= 2 MiB`）、以及供 `<video>/<audio>` 原生 `206 Range` 播放而不 OOM 的短期单附件流式票据 `POST /api/v1/attachments/{attachmentId}/media-ticket`。
+2. **`mokkinote/docs/MIGRATION_SPEC.md`（v1.0 Draft）**：
+   - 补全 `old/mymemos`（`0.28.1` 11 表 + 全量 `proto/store/*.proto` 载荷字段）、历史 `<0.28` 兼容表（`resource`/`memo_organizer`/`webhook`/`tag`/`activity`/`migration_history`）以及 `old/chouchou`（`0.28.5` 15 张扩展表 + 3 个附件标记）到 `DATABASE_SPEC.md` 29 张目标表的**逐表逐字段 0 遗漏映射**。
+   - 细化三件套（`.db`+`-wal`+`-shm`）先复制再只读打开、SQLite 字节 18–19 WAL 强检测与缺 WAL 警告、`PRAGMA table_xinfo()` 列级动态自省、评论与主笔记递归分离、`LOCAL` 绝对路径缺陷（`attachment_service.go:458-470`）安全后缀回退与 `EvalSymlinks`/Zip Slip 防护、`legacy_import_extensions` 无损保底归档、`import_entity_map` 幂等防重、staging + `BEGIN IMMEDIATE` 原子回滚，以及脱敏完整性对账报告 JSON Schema 与计数恒等式。
+3. **`mokkinote/docs/SECURITY.md`（v1.0 Draft）**：
+   - 将 S1–S17 强制安全红线全部落地为可实现、可测试的技术参数并与 `SEC-01` ~ `SEC-12` / `MIG-07` ~ `MIG-12` 建立 1:1 追踪矩阵。
+   - 冻结 SQLCipher 4 参数与 KEK/DEK 双路径恢复信封、64 KiB 分块 AEAD（32B `MOKKIENC` 头 + `NoncePrefix(8B)||uint32(chunk_idx)` + 严格 AAD + `206 Range` 精确偏移计算）与 7 步单文件原子切换崩溃自愈状态机、Argon2id（`t=3, m=64MiB, p=4`）、`BEGIN IMMEDIATE` + `instance_bootstrap(singleton=1)` + 一次性 `Setup Token`、TOTP 事务级 CAS 防重放 + `auth_rate_limits` 持久化双维度限流 + 本地离线 CLI `mokkinote admin reset-2fa` 兜底，以及 SSRF `netguard` / CSP / XSS（永久移除 `additionalScript`）/ Path Traversal 规范。
+
+### 提请 Phase 3 交叉评审重点核对项
+1. **`DATABASE_SPEC.md` `attachments` 表缺失文件字段**：目前 `MIGRATION_SPEC.md` 约定缺失本地文件时写入 `storage_path=''` + `external_meta_json={"blobStatus":"missing_blob"}`，可在 Phase 3 与 `@architect` 确认是否提升为 `attachments.blob_status` 显式列（`'ready' | 'missing_blob' | 'external'`）以便媒体库列表直接索引筛选。
+2. **`import_jobs.status` 枚举对齐**：`API_SPEC.md` 列出了 `uploading / snapshotted / preflight_failed / cancelled`，`DATABASE_SPEC.md` 当前 CHECK 约束为 `uploaded / dry_run_ready / running / completed / failed / rolled_back`，Phase 3 需与 `@architect` & `@frontend` 统一为完全一致的状态枚举。
+3. **JSON 字段命名风格（`camelCase` vs `snake_case`）**：`API_SPEC.md` 统一响应/请求 JSON 使用 `camelCase`（如 `serverRevision`, `serverSnapshot`），`ARCHITECTURE.md` 示例中曾出现 `server_revision`/`server_snapshot`，Phase 3 需与 `@architect` & `@frontend` 锁定唯一命名规范并写入 `openapi.yaml`。

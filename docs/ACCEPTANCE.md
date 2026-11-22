@@ -21,7 +21,15 @@
 - [x] 5 个固定 Swarm Agent 与临时 Claude 规划顾问严格按指定模型运行并交付 6 份独立审计报告。
 - [x] `old/mymemos`（11 表，`0.28.1`）与 `old/chouchou`（26 表，`0.28.5`）完整源码审计完成，并如实报告无真实 `.db` 样本缺口。
 - [x] `.gitignore` 零泄漏基线与 Phase 1 核心治理文档已建立。
-- [ ] **等待用户审批 Phase 1 审计结论与关键决策项后进入 Phase 2。**
+- [x] 用户已书面审批 Phase 1 决策（DEC-009），完成本地基线提交 `1d2d39b`。
+
+## 2.5 Phase 2 & Phase 3 准出核查（已完成交叉评审，待用户批准总体设计）
+
+- [x] 全部 7 份核心设计文档达到 `v1.0 Cross-Reviewed`：`ARCHITECTURE.md`、`DATABASE_SPEC.md`、`API_SPEC.md`、`MIGRATION_SPEC.md`、`SECURITY.md`、`UI_DESIGN_SPEC.md`、`TEST_PLAN.md`（及前端技术设计 `frontend-report.md` §7–§8）。
+- [x] `planner-advisor` 终审提出的全部 Blocker（B1–B4）与 Major（M1–M8）100% 闭合，临时规划顾问已按章程终止协作。
+- [x] 本机工具链实测完成，前端统一锁定 `npm`，后端 SQLCipher CGO 前置门禁 `GATE-00` 已写入 `TEST_PLAN.md`。
+- [x] 复核 `old/mymemos`、`old/chouchou` 保持零写入，`app.png` SHA-256 保持不变。
+- [x] 用户已正式批准 Phase 2–3 总体设计方案、方案 A（Windows GCC/SQLCipher CGO）及安全边界声明（DEC-011），正式进入 Phase 4 开发。
 
 ---
 

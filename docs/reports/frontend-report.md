@@ -333,3 +333,446 @@ $img = [System.Drawing.Image]::FromFile("c:\Users\auzasr\Documents\Projects\Mokk
 3. **Windows 桌面薄壳（`old/chouchou/desktop`）处理**：首阶段聚焦 Web（含响应式移动端与 PWA）并预留多端 API，是否确认不沿用原 C#/WPF 在线外壳？
 4. **思维导图首版边界**：首版是否聚焦“标准层级思维导图（中心主题 + 多级分支 + 逻辑/均衡布局 + 拖拽折叠缩放 + 关联笔记 + 导出 PNG/SVG/MD/JSON）”，暂不包含复杂甘特图/自由拓扑流程图/多人实时光标协同？
 5. **真实 `mymemos` 数据库样例**：当前 `old/mymemos` 仅含源码而无真实 `.db` 文件，后续开发与验收期是否可提供一份脱敏真实库（及附件样本）用于 Web 迁移向导端到端实测？
+
+
+---
+
+## 7. Phase 2 前端技术架构与模块详细设计（v1.0 Draft）
+
+> **阶段依据**：基于用户书面批准的 `DECISIONS.md`（DEC-009 Q1–Q8）、`PROJECT_SPEC.md` v0.2、`MIGRATION_SPEC.md` v0.1、`SECURITY.md` v0.1 及 `ui-ux-report.md` 品牌与视觉规范编写。本章节作为 Phase 3 跨角色契约评审与 Phase 4 编码落地的直接前端技术蓝图。
+
+### 7.1 独立前端技术栈、本地工具链实测与工程目录规范
+
+#### 7.1.1 技术栈选型与本机工具链实测
+- **本机只读实测结果**（2026-11-22）：
+  - `node`: `v26.13.1`
+  - `npm`: `11.20.0`（本机可直接运行）
+  - `pnpm`: 本机未全局安装（`CommandNotFoundException`）；需在 Phase 3 与 `@architect` 统一确认采用 `npm`（零环境依赖，开箱即用）或通过 `corepack enable` 固定 `pnpm` 版本。
+  - `python`: `3.15.2`
+- **前端核心技术栈（100% 独立新建，不复制旧项目代码）**：
+  - **运行时与构建**：React 19 + TypeScript 5.8+（`strict: true`、`noUncheckedIndexedAccess: true`）+ Vite 6+
+  - **样式与组件基座**：Tailwind CSS v4（CSS-first `@theme` 对接 OKLCH Design Token）+ Radix UI Primitives（无障碍 Dialog/Sheet/Popover/Dropdown/Tooltip/Tabs/Switch）+ Lucide React 图标
+  - **代码编辑器**：CodeMirror 6（`@codemirror/state`, `@codemirror/view`, `@codemirror/lang-markdown`, `@codemirror/language-data`, `@codemirror/commands`, `@codemirror/autocomplete`, `@codemirror/search`）
+  - **Markdown 渲染与安全清洗**：`unified` + `remark-parse` + `remark-gfm` + `remark-math` + `remark-breaks` + `remark-rehype` + `rehype-sanitize` + `rehype-katex` + `rehype-slug` + `shiki` 或 `highlight.js` + `mermaid`（`securityLevel: 'strict'`）
+  - **状态与通信**：TanStack React Query v5（服务端权威数据缓存）+ Zustand v5（轻量客户端 UI/同步状态）+ `openapi-typescript` & `openapi-fetch`（统一 REST `/api/v1` 强类型 SDK）
+  - **路由与国际化**：React Router v7（Data Router，支持 `useBlocker` 离开拦截）+ `i18next` / `react-i18next`（`zh-Hans` / `en`）
+  - **质量与测试**：Biome（Lint/Format）+ Vitest + React Testing Library + MSW（Mock Service Worker，API 契约测试）+ Playwright（三端响应式与 E2E）
+
+#### 7.1.2 独立前端工程目录规范（`mokkinote/web/`）
+```text
+mokkinote/web/
+├── index.html                      # 入口 HTML（viewport-fit=cover，无 user-scalable=no，含防 FOUC 内联引导脚本）
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+├── biome.json
+├── scripts/
+│   └── generate-brand-assets.mjs   # 基于 ../../app.png 只读生成全套 Favicon / Apple Touch / PWA 图标
+├── public/
+│   ├── site.webmanifest            # PWA 清单（MokkiNote / 默栖）
+│   └── brand/                      # 脚本衍生的全套图标资产（源 app.png 永不修改）
+└── src/
+    ├── main.tsx                    # 入口、早期主题/语言初始化、ErrorBoundary、Providers
+    ├── app/
+    │   ├── router.tsx              # 路由树与守卫（RequireSetup / RequireAuth / RequireGuest）
+    │   ├── layouts/                # AppShell（桌面可展开导航 + 平板窄轨 + 手机 Bottom Tab Bar）
+    │   └── providers/              # QueryProvider / AuthProvider / ThemeProvider / SyncProvider
+    ├── api/
+    │   ├── schema.d.ts             # openapi-typescript 从 docs/openapi.yaml 自动生成（严禁手改）
+    │   ├── client.ts               # openapi-fetch 实例 + 统一鉴权/刷新/幂等/409/2FA 拦截器
+    │   ├── auth-token.ts           # 内存 Access Token + BroadcastChannel 跨标签刷新同步
+    │   └── sse.ts                  # 带 Bearer Header 的 Fetch-SSE 客户端（指数退避 + AbortSignal）
+    ├── styles/
+    │   ├── index.css               # Tailwind v4 入口 + L0–L3 玻璃材质类 + 无障碍降级媒体查询
+    │   └── tokens/                 # 默栖默认 OKLCH 色板 + 6 套 mymemos 兼容色板（均含浅/深双映射）
+    ├── locales/
+    │   ├── index.ts                # i18next 初始化 + 强类型 key 推导
+    │   ├── zh-Hans.json
+    │   └── en.json
+    ├── lib/
+    │   ├── timezone.ts             # 实例级 IANA 时区自然日边界与格式化工具
+    │   ├── session-signal.ts       # privateSessionSignal 全局私密会话中止控制器
+    │   ├── diff.ts                 # 冲突对比文本/树形 Diff 工具
+    │   └── sha256.ts               # Web Crypto 流式分片 SHA-256 工具
+    ├── components/
+    │   ├── ui/                     # 统一基础组件（GlassCard, Button, OtpInput, TagChip, SyncPill 等）
+    │   └── feedback/               # EmptyState / ErrorBoundary / ConflictModalHost / SetupBanner
+    ├── features/
+    │   ├── setup/                  # 首次管理员初始化向导（Setup Token + 恢复密钥强制确认）
+    │   ├── auth/                   # 登录、TOTP 2FA 两步验证、恢复码管理、会话/PAT 管理
+    │   ├── notes/                  # 笔记流、详情页、评论树、双链引用、反应、分享链接与 PNG 分享图
+    │   ├── editor/                 # CodeMirror 6 源码 + 实时分栏预览 Markdown 编辑器
+    │   ├── mindmap/                # 传统层级思维导图（权威 Tree Schema + 渲染适配层 + 移动端大纲）
+    │   ├── attachments/            # 附件媒体库、录音组件、灯箱缩放、加密状态微标、未使用清理
+    │   ├── tags/                   # 多级标签树、配色与防窥模糊（blurContent）管理
+    │   ├── calendar/               # 实例时区月/年活动热力图与按日补记
+    │   ├── sync/                   # 多设备同步引擎（sync_seq + SSE + 409 Conflict 三选一解决弹窗）
+    │   ├── migration/              # Web 端 mymemos 5 步可视化迁移向导与完整性报告页
+    │   └── settings/               # 个人偏好（外观×材质×色板）、账号安全、系统与附件加密开关
+    └── sw.ts                       # 保守策略 Service Worker（严格禁止缓存私有 API 与附件）
+```
+
+#### 7.1.3 状态管理与缓存分层规范
+| 层级 | 载体 | 职责范围 | 持久化与登出清理策略 |
+| :--- | :--- | :--- | :--- |
+| **L1 服务端权威缓存** | TanStack Query v5 | 笔记、评论、思维导图、标签、附件列表、设置、用户信息、同步游标 | 仅驻留内存；**登出或切号时同步 `cancelQueries()` + `clear()`** |
+| **L2 客户端全局状态** | Zustand v5 | 认证态与 `privateSessionSignal`、同步状态胶囊、全局冲突队列、导航展开态、主题三维偏好 | 仅“主题三维偏好/语言/导航折叠态”写 `localStorage`（非敏感）；所有业务态随登出同步 `reset()` |
+| **L3 路由与临时草稿** | URL SearchParams + 受控 `sessionStorage` | 筛选/搜索/标签条件（URL 可分享回退）；编辑中未提交文本草稿与迁移 `jobId`（`sessionStorage` 按 `userId` 命名空间隔离） | **登出时强制清空所有草稿与 `jobId`；严禁将密码、恢复密钥、Setup Token、2FA 密钥写入任何 Web Storage** |
+
+#### 7.1.4 统一 REST `/api/v1` TypeScript SDK 与拦截器设计
+- **单一事实来源**：由 `@backend` 维护 `mokkinote/docs/openapi.yaml`，前端通过 `npm run api:gen` 调用 `openapi-typescript` 生成 `src/api/schema.d.ts`，结合 `openapi-fetch` 实现编译期零漂移校验。
+- **统一客户端中间件栈**：
+  1. **私密会话守卫**：除公开端点（`/api/v1/system/status`、`/api/v1/auth/login`、`/api/v1/setup/*`、`/api/v1/shares/:token`）外，请求自动绑定 `AbortSignal.any([requestSignal, getPrivateSessionSignal()])`，并强制 `cache: "no-store"`、`credentials: "include"`。
+  2. **Access Token 管理与单飞刷新**：Access Token **优先驻留内存**（配合 `HttpOnly; SameSite=Lax/Strict` Refresh Cookie 在刷新页面后静默换取新 Access Token，**彻底消除旧版将 Access Token 存入 `localStorage` 的 XSS 窃取面**）；跨标签通过 `BroadcastChannel("mokki_auth_sync")` 同步刷新结果与登出广播；请求前 30s 预刷新 + 401 单飞去重重试一次。
+  3. **写操作安全头注入**：`POST`/`PUT`/`PATCH` 自动附加 `Idempotency-Key`（由调用方或操作实例生成）；受版本控制实体更新自动附加 `If-Match: "<expectedRevision>"`。
+  4. **统一错误语义解构**：将后端统一错误信封映射为强类型 `ApiError`（特别识别 `409 CONFLICT` 携带的 `server_snapshot`、`412/428 TWO_FACTOR_REQUIRED` 携带的 `challenge_token`、`429 RATE_LIMITED` 携带的 `retry_after_seconds`）。
+
+#### 7.1.5 `privateSessionSignal` 登出强中断与内存清理机制
+吸收并强化 `old/chouchou` 的 `privateSessionSignal` 设计，封装于 `src/lib/session-signal.ts`：
+1. **同步先斩后奏**：当用户点击登出、检测到 401 刷新彻底失败、或 `BroadcastChannel` 收到另一标签页登出事件时，**在发起 `POST /api/v1/auth/logout` 首个 `await` 之前**，立即同步执行：
+   - `privateSessionController.abort(new DOMException("Session invalidated", "AbortError"))`（瞬时中止所有在途 API、分片上传、SSE 连接、预览图 Blob 拉取）。
+   - `queryClient.cancelQueries()` & `queryClient.clear()`。
+   - 重置所有业务 Zustand Store（含同步引擎、冲突队列、编辑器状态、迁移向导状态）。
+   - 清理全部 `sessionStorage` 临时草稿与 `activeBlobUrlRegistry.revokeAll()`（防止加密附件解密后的 `blob:` URL 残留在内存中）。
+   - 通知 Service Worker 清空任何运行时非外壳缓存。
+2. **UI 零闪现卸载**：受保护私有页面容器订阅 `privateSessionSignal.aborted`，中止瞬间同步卸载子树并跳回 `/auth`，杜绝登出网络延迟期间私有内容滞留屏幕。
+
+#### 7.1.6 主题三维正交引擎与双语 i18n
+- **主题三维状态模型**（完全对齐 `@ui-ux` 方案与 DEC-009 Q8）：
+  - `appearance`: `"system" | "light" | "dark"`
+  - `material`: `"glass" | "solid"`（默认 `"glass"`；命中 `@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)` 时 CSS 自动强制降级为高对比 `solid`）
+  - `palette`: `"mokki" | "ocean" | "forest" | "sakura" | "sunset" | "lavender" | "midnight"`（默认 `"mokki"` 灰绿嫩芽 `#5F745B` + 暖桃书签 `#D68D78`，且全部 7 套色板均提供完整浅/深双映射）
+  - HTML 根属性：`<html data-appearance="light|dark" data-material="glass|solid" data-palette="mokki|...">`，动态同步 `colorScheme`、`<meta name="theme-color">` 以及代码块语法高亮主题（**彻底修复旧版 `CodeBlock.tsx` 漏判 `midnight` 暗色主题的 Bug**）。
+- **双语 i18n（`zh-Hans` / `en`）**：
+  - 首版保证 `zh-Hans` 与 `en` 100% 键对齐（CI 增加脚本断言双语 Key 集合完全相等且无空值）。
+  - 通过 TypeScript 递归键类型提供 `t("editor.toolbar.table")` 编译期校验；日期、日历与热力图统一经过 `lib/timezone.ts` 按服务端实例 IANA 时区渲染。
+
+---
+
+### 7.2 Markdown 编辑器详细技术设计
+
+#### 7.2.1 CodeMirror 6 扩展清单与架构分层
+编辑器拆分为三层：`EditorController`（受控内容、版本与自动保存草稿）→ `CodeMirrorSurface`（CM6 源码视图与扩展）→ `MarkdownPreviewPane`（统一 `remark/rehype` 实时预览）。
+
+| 扩展模块 | 技术实现 | 核心行为 |
+| :--- | :--- | :--- |
+| 语法与语言 | `@codemirror/lang-markdown` + `@codemirror/language-data` | GFM 语法高亮、围栏代码块多语言内嵌高亮、绑定 OKLCH CSS 变量 |
+| 历史与基础编辑 | `history()`、`drawSelection()`、`bracketMatching()`、`closeBrackets()`（IME 时禁用） | 精细 Undo/Redo 栈、多光标、括弧高亮 |
+| 快捷键映射 | `keymap.of([...])` | `Mod-b` 粗体、`Mod-i` 斜体、`Mod-k` 链接、`Mod-e` 行内代码、`Mod-Shift-x` 删除线、`Mod-Enter` 保存、`Mod-s` 立即保存、`Mod-/` 切换预览模式 |
+| 斜杠命令 | `@codemirror/autocomplete` 自定义 `CompletionSource` | 行首或空格后输入 `/` 触发：`/h1`~`/h3`、`/todo`、`/code`、`/table`（呼出可视化行列选择器）、`/quote`、`/hr`、`/image`、`/file` |
+| `#tag` 自动补全 | 自定义 `CompletionSource` | 输入 `#` 检索已缓存多级标签树（模糊匹配），选中自动补全并后置空格 |
+| `[[` 双链补全 | 自定义异步 `CompletionSource` | 输入 `[[` 防抖 200ms 检索笔记标题/摘要，选中插入内部引用语法并建立 `note_links` |
+| 列表与表格辅助 | 自定义 `keymap` 扩展 | 回车自动延续 `- ` / `1. ` / `- [ ] `；空列表项回车清除前缀；`Tab`/`Shift-Tab` 调整列表缩进或在 GFM 表格单元格间跳转 |
+| URL 粘贴包裹 | `EditorView.domEventHandlers({ paste })` | 选中非 URL 文本时粘贴合法 `http(s)://` 自动转为 `[selected](url)` |
+| 附件拖拽/粘贴占位与重试 | `StateField<Map<uploadId, Decoration>>` + `WidgetType` | 见下方原子占位状态机 |
+
+#### 7.2.2 粘贴/拖拽附件上传占位与失败重试状态机
+为避免旧版“上传期间用户继续打字导致替换错位”的问题，采用 CM6 `RangeSet / Decoration` 跟踪占位区间：
+1. 用户粘贴图片或拖入文件（支持多文件，单文件校验大小与 MIME），生成前端 `uploadId = crypto.randomUUID()`，在光标处插入唯一占位文本 `<!-- mokki-upload:${uploadId} -->` 并挂载内联上传进度 Widget（显示文件名、进度百分比与取消按钮）。
+2. 调用 `POST /api/v1/attachments`（`multipart/form-data`，绑定 `privateSessionSignal`）。
+3. **成功**：通过 `StateField` 实时映射后的最新文档区间 `[from, to]`，派发单个 CM6 `Transaction` 原子替换为 `![filename](mokki-attachment://<attachment_uid>)`（非图片文件替换为 `[filename](mokki-attachment://<attachment_uid>)`），同时将 `attachment_uid` 写入当前笔记的附件关联列表。
+4. **失败**：区间保留并切换为红色内联失败 Widget，提供**“重试”**（复用内存 `File` 引用重新上传）与**“移除占位”**按钮；若文档存在未完成/失败占位，点击保存时友好提示并阻断提交，防止脏占位符入库。
+
+#### 7.2.3 实时分栏预览与双向行号同步算法
+- **渲染管线**（预览区与阅读区 100% 共用同一套 `MarkdownRenderer` 组件）：
+  ```text
+  Markdown 源码
+    → remark-parse
+    → remark-disable-setext
+    → remark-gfm + remark-math + remark-breaks
+    → remark-mokki-tag（忽略链接与代码块内 #tag）
+    → remark-mokki-wikilink（解析 [[note_uid|label]]）
+    → remark-source-line（给每个块级 AST 节点写入 hProperties: { "data-line-start", "data-line-end" }）
+    → remark-rehype（allowDangerousHtml: false；仅针对受控安全标签白名单做扩展，禁用任意 raw HTML）
+    → rehype-sanitize(MOKKI_STRICT_SCHEMA)
+    → rehype-slug + rehype-katex({ throwOnError: false, strict: false })
+    → React 组件映射（CodeBlock / MermaidBlock / Table / TaskCheckbox / AuthenticatedMediaImg）
+  ```
+- **双向滚动同步算法**：
+  1. **源码 → 预览**：监听 CM6 `scrollDOM.scrollTop`（经 `requestAnimationFrame` 节流），调用 `view.lineBlockAtHeight(scrollTop)` 得到当前顶行号 $L$（精确到浮点行占比 $L + f$）。在预览容器中预先采集所有 `[data-line-start]` 元素的有序数组 `anchors = [{ line, top, bottom }]`。使用二分查找定位包围 $L$ 的相邻锚点 $(l_a, y_a)$ 与 $(l_b, y_b)$，线性插值计算目标位置：
+     $$y_{\text{target}} = y_a + \frac{L - l_a}{l_b - l_a} \cdot (y_b - y_a)$$
+     调用 `previewEl.scrollTo({ top: y_target, behavior: "auto" })`。
+  2. **预览 → 源码**：同理反查 `previewEl.scrollTop` 所在锚点区间并映射到 CM6 行号像素高度。
+  3. **防递归抖动与异步高度校正**：维护 `activeScrollDriver: "editor" | "preview" | null` 与 120ms 定时器锁；预览区内通过 `ResizeObserver` 监听图片加载与 Mermaid SVG 渲染完成，自动标记 `anchorsDirty = true` 并在下次滚动前重建锚点表。
+  4. **大文档性能保护**：源码更新到预览默认防抖 120ms；当文档长度超过 25,000 字符时动态提至 280ms 并使用 React `useDeferredValue`，确保输入帧率稳定 ≥ 60fps。
+
+#### 7.2.4 中文 IME 组合输入保护与移动端 `visualViewport` 吸底工具条
+- **IME 强保护**：
+  - 所有斜杠命令、标签补全、智能列表回车、快捷键拦截均统一检查 `view.composing || isComposingRef.current`。
+  - 针对 macOS Safari / iOS WebKit 在 `compositionend` 同事件循环中紧跟触发 `Enter` 导致误提交或误插换行的经典 Bug，在 `compositionend` 后设置 `justEndedComposition` 标志维持 1 帧（`requestAnimationFrame` 清除），期间放行默认行为不触发自定义 Enter 拦截。
+- **移动端适配（`<640px`）**：
+  - 顶部双 Tab 切换“编辑 / 预览”，避免窄屏硬分栏。
+  - 监听 `window.visualViewport` 的 `resize` 与 `scroll` 事件，计算软键盘占位：
+    `offset = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop)`，写入编辑器容器变量 `--editor-kb-offset`，将可横向滑动的 44px 触控格式工具条（标题/粗体/清单/代码/表格/图片/录音/收起键盘）精准吸附于软键盘顶缘。
+  - 工具条所有按钮在 `onPointerDown` 调用 `e.preventDefault()` 并在 `onClick` 派发 CM6 命令，确保点击加粗/插图时**不丢失编辑器焦点、不引起软键盘反复弹出收起**。
+
+#### 7.2.5 严格 XSS 防护边界
+- `MOKKI_STRICT_SCHEMA` 仅允许标准 Markdown 语义标签、`data-line-start/end`、`data-tag`、`data-note-link` 及 KaTeX 所需 `className`；严禁 `script`、`style`、`iframe`（除受控外链显式白名单外首期默认禁止）、`object`、`embed`、`form`、`on*` 事件属性与 `javascript:` / `vbscript:` / `data:text/html` URL。
+- `MermaidBlock` 强制初始化 `mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false })`，输出 SVG 经严格 DOM 清洗后再挂载。
+- **遵循 DEC-009 Q2**：彻底移除旧版 `additionalScript` 任意 JS 注入能力。
+
+---
+
+### 7.3 传统层级思维导图详细技术设计
+
+#### 7.3.1 权威 Mindmap Tree JSON Schema v1（与渲染库解耦）
+思维导图作为 MokkiNote 独立一等文档类型持久化在 `mindmaps` 表中，客户端与服务端严格遵循以下版本化契约：
+
+```typescript
+export type MindmapLayoutType =
+  | "mindmap_balanced" // XMind 经典左右均衡导图（默认）
+  | "logic_right"      // 向右逻辑结构图
+  | "logic_left"       // 向左逻辑结构图
+  | "org_down";        // 向下组织架构图
+
+export interface MindmapNodeStyle {
+  shape?: "rounded" | "pill" | "underline" | "rectangle";
+  fill?: string;       // 语义色 Token 名（如 "sage" | "peach" | "ocean"）或合法 #RRGGBB
+  stroke?: string;
+  textColor?: string;
+  fontSize?: "sm" | "md" | "lg" | "xl";
+  bold?: boolean;
+  italic?: boolean;
+}
+
+export interface MindmapNode {
+  /** 稳定节点主键（UUIDv7，创建后跨拖拽/重排永不改变，供双链与 Diff 锚定） */
+  nodeId: string;
+  /** 节点标题纯文本（严禁 HTML，1..2000 字符） */
+  text: string;
+  /** 可选节点备注（纯文本/轻量 Markdown，上限 10000 字符） */
+  note?: string;
+  /** 是否折叠子节点（根节点固定 false） */
+  collapsed: boolean;
+  /** 节点视觉样式覆盖（可选，未设则继承当前主题层级样式） */
+  style?: MindmapNodeStyle;
+  /** 关联的 MokkiNote 笔记 UID 列表（去重，最多 50 个/节点） */
+  linkedNoteIds: string[];
+  /** 有序子节点列表 */
+  children: MindmapNode[];
+}
+
+export interface MindmapDocumentV1 {
+  schemaVersion: 1;
+  layout: MindmapLayoutType;
+  /** 仅文档级默认配色覆盖，空则跟随全局主题 */
+  paletteOverride?: string;
+  /** 严格单一根节点 */
+  root: MindmapNode;
+}
+```
+
+- **客户端与服务端双重结构护栏**（`validateMindmapDocument(doc)`）：
+  1. `schemaVersion === 1`，`layout` 属于白名单枚举。
+  2. **无环路与唯一性校验**：深度优先遍历全树，使用 `Set<string>` 校验 `nodeId` 全局唯一且无引用环路；根节点 `collapsed` 必须为 `false`。
+  3. **硬容量护栏**：最大树深度 `MAX_DEPTH = 32`、单导图总节点数 `MAX_NODES = 2000`、单节点 `text.length <= 2000`、`note.length <= 10000`、序列化 UTF-8 JSON 体积 `<= 2 MiB`。超限时前端提前禁用新增并清晰提示，服务端同步拒收（`422 Unprocessable Entity`）。
+  4. **视口状态隔离**：画布缩放/平移坐标 `{ x, y, zoom }` 仅存本机 `sessionStorage`，**不写入 `MindmapDocumentV1`**，防止多设备仅拖动查看就触发无意义版本递增与同步冲突。
+
+#### 7.3.2 渲染器对比决策与适配层接口设计
+
+| 评估维度 | 候选 A：`simple-mind-map`（MIT） | 候选 B：自研 `d3-flextree` + SVG 连线 + React 节点层 |
+| :--- | :--- | :--- |
+| **XMind 传统层级体验** | 开箱具备均衡导图/逻辑图/组织图、拖拽重排、折叠、小地图 | 需自研拖拽热区判定、连线贝塞尔路径与缩放平移 |
+| **主题与磨砂玻璃融合度** | 内部自带 SVG 渲染与主题系统，深度融合 OKLCH CSS 变量和无障碍降级需二次覆盖 | **极佳**：直接复用 Tailwind/OKLCH Token 与 Radix 浮层，浅/深/高对比无损切换 |
+| **节点关联笔记与扩展交互** | 节点内嵌 React 关联笔记徽章/悬浮卡片较别扭，依赖事件桥接 | **极佳**：节点可原生渲染关联计数徽章、焦点轮廓、IME 安全编辑框 |
+| **包体与可控性** | 核心+插件体积较大（压缩前 >500KB），第三方大包升级与 React 19 生命周期桥接有维护风险 | **轻量可控**（`d3-flextree` 仅数 KB + `d3-zoom` 或自定义 pointer 矩阵），无黑盒 Bug |
+| **500~1000 节点性能** | 成熟，但全量重绘偶发卡顿 | 采用视口裁剪（Viewport Culling）+ React.memo 按 `nodeId` 局部更新，1000 节点拖拽/缩放稳定 60fps |
+| **开发工期风险** | 初期快，后期定制与移动端修 Bug 慢 | 初期需投入约 4~5 天完成核心画布/拖拽/导出，后期完全可控 |
+
+- **Phase 2 技术结论**：
+  - **推荐首期采用候选 B（`d3-flextree` 变宽树布局算法 + SVG 贝塞尔连线 + 视口裁剪节点层）** 作为默认引擎（更契合 MokkiNote 独立实现原则、磨砂玻璃 OKLCH 主题体系、稳定 `nodeId` 与笔记双链交互及 0 黑盒依赖风险）；若在 Phase 4 首周原型压测中发现特定交互工期超预期，因已封装统一引擎接口 `IMindmapEngine`，可零成本切换为 `simple-mind-map` 适配实现，**持久化 JSON Schema 与后端 API 零改动**。
+- **渲染器解耦接口 `IMindmapEngine`**：
+  ```typescript
+  export interface IMindmapEngine {
+    mount(container: HTMLElement, options: MindmapMountOptions): void;
+    setDocument(doc: MindmapDocumentV1, selection?: string): void;
+    setLayout(layout: MindmapLayoutType): void;
+    selectNode(nodeId: string | null): void;
+    startInlineEdit(nodeId: string): void;
+    zoomIn(): void;
+    zoomOut(): void;
+    zoomToFit(): void;
+    centerOnNode(nodeId: string): void;
+    exportToSVG(): Promise<string>;
+    exportToPNG(scale?: number): Promise<Blob>;
+    destroy(): void;
+  }
+  ```
+
+#### 7.3.3 键盘快捷键、命令栈撤销重做与笔记双向关联
+- **标准 XMind 快捷键矩阵**（非编辑态画布激活时生效）：
+  - `Tab`：新建子节点并进入编辑 | `Enter`：新建同级兄弟节点（根节点按 `Enter` 新建子节点）
+  - `F2` / `Space` / 双击：进入节点文本内联编辑（编辑态 `Enter` 确认，`Shift+Enter` 换行，`Esc` 取消并还原；全程遵守 IME 组合保护）
+  - `Delete` / `Backspace`：删除选中节点及其子树（根节点不可删；删除多节点子树通过命令栈可一键撤销）
+  - `ArrowUp/Down/Left/Right`：按拓扑空间方向切换选中节点
+  - `Alt+ArrowUp` / `Alt+ArrowDown`：在同父级下上移/下移兄弟排序
+  - `.` 或 `Mod+/`：折叠/展开当前节点分支
+  - `Mod+z` / `Mod+Shift+z`（或 `Mod+y`）：撤销/重做
+  - `Mod+0` / `Mod+=` / `Mod+-`：适配全图 / 放大 / 缩小
+- **撤销/重做命令栈（`MindmapHistoryStack`）**：
+  - 每次树操作（`ADD_CHILD`、`ADD_SIBLING`、`RENAME`、`UPDATE_NOTE`、`MOVE_SUBTREE`、`REORDER`、`DELETE_SUBTREE`、`TOGGLE_COLLAPSE`、`CHANGE_LAYOUT`、`LINK_NOTE`、`UNLINK_NOTE`）抽象为可逆不可变变换，最大保留 100 步历史；任意实质树变更标记 `isDirty = true`，触发 1.5s 防抖自动保存（`PUT /api/v1/mindmaps/:id` 携带 `If-Match` / `expected_revision`），同步维护未保存离开拦截（`useBlocker` + `beforeunload`）。
+- **与普通笔记双向关联**：
+  - 导图侧：选中节点点击“关联笔记”图标打开右侧抽屉（桌面 ≥1024px 侧栏 / 平板覆盖抽屉 / 手机 Bottom Sheet），支持搜索绑定多个笔记 UID；服务端同步维护规范化关系表 `mindmap_note_links(mindmap_id, node_id, note_id)`。
+  - 优雅降级：若关联笔记已被归档或删除，关联卡片降级显示“已归档”/“笔记已删除”状态标签及一键解除绑定操作，绝不阻断导图加载。
+  - 笔记侧：笔记详情页侧栏自动展示“引用本笔记的思维导图”反链列表，点击直达对应导图并自动展开路径居中高亮该 `nodeId`。
+
+#### 7.3.4 手机端双模式与导出抽象接口
+- **手机端（`<640px`）确定性体验**（与 `@ui-ux` 完全对齐）：
+  - 默认进入**层级大纲树编辑模式**：与 `MindmapDocumentV1` 共用同一份内存树与历史栈，以可折叠缩进树展示节点，点击节点弹出底部确定性工具条（`+子节点` / `+同级` / `上移` / `下移` / `升级` / `降级` / `备注` / `关联笔记` / `删除`），彻底消除小屏拖拽误触。
+  - 顶栏一键切换**画布缩放预览模式**：双指捏合缩放、单指平移、点击节点查看底部只读信息卡与关联笔记跳转，并支持“定位到大纲编辑”。
+- **导出预留接口（`IMindmapExporter`）**：
+  - `exportJSON(doc)`：规范化 `MindmapDocumentV1` 文本下载（`.mokkimap.json`）。
+  - `exportMarkdownOutline(doc)`：根节点为 `# Title`，1~5 级分支可选输出 `##`~`######` 或缩进无序列表 `- Node`（附带节点备注引用块）。
+  - `exportSVG(engine)`：序列化 SVG 并将当前计算后的 CSS 自定义属性值内联到 `<svg>` 根样式中，确保脱离浏览器打开仍保持正确配色与圆角。
+  - `exportPNG(engine, dpr = 2)`：将内联后的纯安全 SVG（无外部跨域资源，防 Tainted Canvas）绘制到离屏 Canvas 输出高清 PNG Blob。
+
+---
+
+### 7.4 Web 端 `mymemos` 5 步迁移向导前端状态机
+
+严格对齐 `MIGRATION_SPEC.md` 与 `SECURITY.md` S16（永不原地打开旧库、强制三件套快照复制与 SHA-256 校验）。
+
+#### 7.4.1 前端有限状态机（FSM）
+```text
+[STEP 1: SOURCE_SELECT]
+   ├── (客户端文件头探测: byte[18..19] == 2 且缺少 -wal) ──> [WAL_WARNING_MODAL]
+   ├── (Web 分片上传模式) ──> [STEP 1B: CHUNK_UPLOADING] (4MB/片, 3路并发, SHA-256, 可取消/续传)
+   └── (服务端本地只读路径模式) ──┐
+                                 ▼
+[STEP 2: PREFLIGHT_LOADING] ──> [STEP 2B: PREFLIGHT_REVIEW & MAPPING]
+                                 │  (展示版本/统计/孤儿/缺失附件/未知字段/幂等指纹)
+                                 │  (管理员配置: 旧用户映射策略 + 旧分享默认禁用开关)
+                                 ▼ (显式二次确认 + Idempotency-Key)
+[STEP 3: EXECUTING] <═══════(刷新/断网通过 sessionStorage jobId 自动重连)═══════╗
+   │  (SSE 实时进度流 + 3s 轮询兜底: 7 阶段状态机)                                ║
+   ├── (成功) ──> [STEP 4: INTEGRITY_REPORT] (恒等式对账 + SHA-256 徽章 + 导出 JSON/MD + 冒烟跳转)
+   └── (失败) ──> [STEP 4_ERR: FAILED_ROLLED_BACK] (展示失败阶段、已回滚确认、无脏数据保证与日志摘要)
+```
+
+#### 7.4.2 关键前端工程设计要点
+1. **客户端 SQLite WAL 文件头预检**：
+   - 用户选择 `.db` 文件瞬间，前端仅读取前 32 字节（`const header = new Uint8Array(await dbFile.slice(0, 32).arrayBuffer())`）：
+     - 校验前 16 字节魔数是否为 `"SQLite format 3\0"`，非合法 SQLite 文件当场拦截提示。
+     - 检测 `header[18] === 2 || header[19] === 2`（WAL 日志模式标志）。若处于 WAL 模式且用户未同时放入匹配的 `-wal` 文件，强制弹出**高危警告弹窗**：说明“检测到数据库处于 WAL 模式，未同步提供 `-wal` 文件可能导致最近写入的笔记丢失”，提供“补充选择 `-wal`/`-shm`”主按钮，仅在勾选“我已确认原库已执行过 checkpoint 或自愿承担未落盘数据缺失风险”后方可继续。
+2. **大文件分片上传引擎（`ChunkedUploader`）**：
+   - 严禁将数百 MB 的 `.db` 或数 GB 的 `assets.zip` 整文件读入内存；按固定 `4 MiB` 分片（`file.slice(start, end)`），通过增量哈希或分片 `SubtleCrypto.digest("SHA-256", chunk)` 计算每片校验和并附带 `X-Chunk-Index`、`X-Chunk-SHA256`。
+   - 并发度固定 ≤ 3，单片指数退避重试 3 次，支持基于已上传分片位图的断点续传；同时支持管理员切换至**服务端受限只读路径模式**（输入服务端允许白名单根目录下的子路径），覆盖超大附件库场景。
+3. **Dry-Run 预览与显式安全映射表单（Step 2）**：
+   - 展示只读预检结果：源库指纹、识别出的 `schemaVersion`（覆盖 `v0.22`~`v0.28.1` 及 `chouchou 0.28.5`）、核心实体计数、孤儿记录数、缺失磁盘附件列表、未知表/列/JSON 扩展归档清单、幂等重复导入检测提示（若曾导入同源库，明确提示默认 `skip-existing` 绝不覆盖现网已编辑内容）。
+   - **安全映射表单**（遵循 DEC-009 Q7）：
+     - 明确告知“旧会话、PAT、密码哈希与明文外部密钥一律不迁移，绝不覆盖当前管理员凭据”。
+     - 单用户源库默认映射至当前已登录管理员（保留原创建者元数据）；多用户源库逐行选择“归集至当前管理员”或“创建锁定态受限用户”。
+     - 旧 `memo_share` 链接默认勾选“**禁用态导入**”（防意外暴露历史私密分享），可由管理员显式取消勾选以保留有效链接。
+4. **`jobId` 断网重连与完整性报告导出（Step 3 & 4）**：
+   - 启动执行后立即写入 `sessionStorage.setItem("mokki:migration:active_job", jobId)`；进入 `/settings/migration` 页面时若检测到活跃 `jobId`（或后端 `GET /api/v1/migrations/jobs/active` 返回进行中任务），直接无缝接入进度监控视图，避免二次触发。
+   - 完整性报告页强制渲染**计数恒等式看板**（`源总数 == 新导入 + 幂等跳过 + 孤儿隔离`）、**原件零修改 SHA-256 核验对比**、**附件校验通过率与缺失明细**、**未知扩展无损归档清单**，并提供纯客户端一键下载脱敏 `mokkinote-migration-report-<jobId>.json` 与 `.md` 文件。
+
+---
+
+### 7.5 多设备同步客户端与 `409 Conflict` 冲突解决模块
+
+#### 7.5.1 `SyncEngine` 增量同步与断网对账流程
+1. **同步状态模型**：`synced`（已同步）| `syncing`（同步中）| `offline`（离线只读/待恢复）| `conflict`（存在 N 项冲突待解决）| `error`（同步异常可手动重试），驱动顶栏/侧栏 `SyncStatusPill`。
+2. **双通道协同（SSE 唤醒 + `sync_seq` 权威拉取）**：
+   - 登录初始化完成时拉取当前服务端最新 `cursor = sync_seq`，开启 `GET /api/v1/sync/events` SSE 长连接（`fetch` + `ReadableStream`，携带 Bearer Token 与 `privateSessionSignal`，断线按 `1s -> 2s -> 4s -> ... -> 30s` 指数退避加抖动重连）。
+   - SSE 仅作为**轻量变更通知信号**（含 `latest_seq` 与实体类型）；收到通知后经 200ms 合并防抖调用 `GET /api/v1/sync/changes?since={lastSyncSeq}&limit=200` 循环拉取直到 `has_more === false`。
+   - 逐条应用变更事件：更新/插入实体缓存、处理软删除墓碑（`deleted_at != null` 时从活动列表移除并清理详情缓存），原子推进 `lastSyncSeq`。
+   - **断网与后台恢复对账**：监听 `window.online` 与 `document.visibilitychange`（切回前台超过 10s）主动触发一次增量拉取；若服务端因日志保留窗口返回 `410 GONE`，清空本地游标并执行受控活跃查询全量重拉。
+3. **编辑中实时预警**：若当前在编辑器或思维导图中打开了实体 `X`（本地基线版本 `vN` 且 `isDirty === true`），`SyncEngine` 收到 `X` 变为 `vN+1` 的远端变更时，**绝不强行覆盖编辑器内容**，而是弹出非阻断顶部横幅“其他设备已更新此文档（vN+1），保存时将进入对比合并”。
+
+#### 7.5.2 乐观锁提交与 `409 Conflict` 三选一解决状态流
+- **提交契约**：更新笔记（`PUT/PATCH /api/v1/notes/:id`）或思维导图（`PUT /api/v1/mindmaps/:id`）必带 `If-Match: "<baseRevision>"`（及请求体 `expected_revision`）与 `Idempotency-Key`。
+- **命中 `HTTP 409 CONFLICT` 时**：
+  - 后端返回 `{ code: "CONFLICT", details: { entity_type, entity_id, expected_revision, current_revision, server_snapshot, server_updated_at } }`。
+  - 前端将该冲突推入 Zustand `conflictQueue` 并唤起 **冲突解决弹窗（`ConflictResolutionModal`）**：
+    - **笔记冲突视图**：桌面端左右双栏行级 Diff（绿色新增/红色删除高亮），移动端顶部“本机版本 / 服务端版本 / 差异对比”三 Tab；展示双方的修改时间与版本号。
+    - **思维导图冲突视图**：展示按 `nodeId` 对齐的结构化变更摘要（新增节点列表、修改文本节点对照、删除/移动节点提示），避免用户直面原始 JSON 墙。
+  - **三选一安全决议**：
+    1. **保留双方（另存本地为副本，推荐默认）**：先调用 `POST` 以新 ID 创建副本（标题/首行自动追加 `[冲突副本 YYYY-MM-DD HH:mm]`），副本落库成功后再将当前编辑器刷新为 `server_snapshot`（版本 `current_revision`）并移除冲突项。
+    2. **采纳服务端版本**：确认后放弃本地未提交变更，编辑器重置为 `server_snapshot` 并同步 `baseRevision = current_revision`。
+    3. **以本地版本覆盖服务端**：显式二次确认后，以 `If-Match: "<current_revision>"` 重试提交本地内容（若期间再次被第三方修改则再次进入 409 循环，永不静默丢数据）。
+
+---
+
+### 7.6 PWA、安全边界与 `app.png` 衍生图标构建流水线
+
+#### 7.6.1 `mokkinote/app.png` 自动化衍生流水线规格
+遵循 `DEC-002` 与 `@ui-ux` 裁切参数，在 `mokkinote/web/scripts/generate-brand-assets.mjs` 实现可重复、幂等、只读源图的构建脚本：
+1. **源图完整性前置断言**：读取 `../../app.png` 前先计算其 SHA-256 并校验等于 `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A`；脚本仅以只读方式读取，绝不触碰原文件。
+2. **主体包围盒紧致裁切与安全区映射**（基于实测非透明包围盒 `L=204, T=264, R=1048, B=1012`）：
+
+| 目标产物（`web/public/brand/`） | 尺寸与格式 | 裁切与底色策略 | 用途 |
+| :--- | :--- | :--- | :--- |
+| `favicon-16x16.png`、`favicon-32x32.png` | 16×16 / 32×32 PNG | 紧致裁切包围盒（保留 ~7% 透明缓冲），Lanczos3 下采样 | 现代浏览器标签页 |
+| `favicon.ico` | 多帧 ICO（16/32/48） | 同上紧致裁切，透明底 | 通用与旧浏览器兜底 |
+| `logo-128.webp`、`logo-256.webp` | 128×128 / 256×256 WebP | 保留 ~10% 透明留白，无损/高质压缩 | 侧栏/登录/初始化/关于页 UI（**严禁 `rounded-full` 硬裁切**） |
+| `apple-touch-icon.png` | 180×180 不透明 PNG | **暖奶霜实底 `#FAF7F4`**，主体缩放居中占 ~76%（~12% 留白） | iOS Safari 主屏幕图标 |
+| `icon-192.png`、`icon-512.png` | 192×192 / 512×512 PNG | 透明底，主体占 ~80%，`purpose: "any"` | PWA 常规应用图标 |
+| `icon-512-maskable.png` | 512×512 不透明 PNG | **暖奶霜实底 `#FAF7F4`**，主体严格居中于 **68% 安全圆内**，`purpose: "maskable"` | Android 自适应遮罩图标 |
+
+#### 7.6.2 `index.html`、`site.webmanifest` 与无障碍视口
+- `index.html`：
+  - `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />`（**移除旧版 `user-scalable=no`**，满足 WCAG 2.1 AA 200% 文本/页面缩放要求）。
+  - 声明全套 `<link rel="icon">`、`<link rel="apple-touch-icon">`、`<link rel="manifest" href="/site.webmanifest">`，以及受主题引擎实时更新的 `<meta name="theme-color">`。
+  - 内联极简防 FOUC 启动脚本（读取非敏感 `mokki:theme` 预设立即设置 `data-appearance` / `data-material` / `data-palette`，严禁内联任何用户数据）。
+- `site.webmanifest`：`name: "MokkiNote · 默栖"`、`short_name: "MokkiNote"`、`display: "standalone"`、`start_url: "/"`、`scope: "/"`，同时声明 `any` 与 `maskable` 图标。
+
+#### 7.6.3 PWA Service Worker 严苛安全红线（对应 `SECURITY.md` S11）
+- 采用 Workbox `injectManifest` 显式编写 `src/sw.ts`，实行**“白名单静态外壳 + 黑名单私密零缓存”**：
+  1. **允许缓存（Precache 仅限带内容哈希的构建产物）**：`/assets/*.js`、`/assets/*.css`、`/assets/*.woff2`、`/brand/*`。
+  2. **绝对禁止缓存（强制 `NetworkOnly`，不经过任何 CacheStorage）**：
+     - 所有 `/api/*` 请求（含认证、笔记、思维导图、同步、迁移接口）
+     - 所有 `/attachments/*`、`/files/*`、`/shares/*`（尤其是开启静态加密后的附件与音视频 Range 流）
+     - 所有携带 `Authorization` 请求头或响应含 `Cache-Control: no-store` / `private` 的请求
+  3. **版本升级与登出清理**：新 SW 检测到更新时以非打扰 Toast 提示用户刷新；用户登出时主线程向 SW 发送 `postMessage({ type: "PURGE_RUNTIME" })` 清空全部非 precache 运行时缓存。
+
+---
+
+### 7.7 Phase 3 跨角色契约对齐清单
+
+在 Phase 3 交叉评审阶段，前端需与 `@architect`、`@backend`、`@ui-ux`、`@qa` 逐项锁定的具体接口与规格边界如下：
+
+| 对齐对象 | 需锁定的具体契约点 |
+| :--- | :--- |
+| **`@architect` & `@backend`** | 1. **包管理工具统一**：本机实测仅预装 `npm 11.20.0`（无全局 `pnpm`），确认 `mokkinote/web` 统一用 `npm` 还是 `corepack pnpm`。<br>2. **OpenAPI 权威文件位置与生成约定**：锁定 `mokkinote/docs/openapi.yaml` 作为 `openapi-typescript` 唯一输入，确认认证刷新 Cookie 路径（`Path=/api/v1/auth`）、CSRF 防护策略（`SameSite=Lax` + 自定义头 `X-Requested-With` 或 Double-Submit Cookie）。<br>3. **`409 Conflict` 统一错误信封结构**：确认 `details.current_revision`、`details.server_snapshot`、`details.server_updated_at` 精确字段名。<br>4. **Sync 增量协议**：锁定 `GET /api/v1/sync/events` SSE 事件载荷格式、`GET /api/v1/sync/changes?since=&limit=` 返回结构及 `410 GONE` 全量重置语义。<br>5. **Mindmap JSON Schema v1 校验边界**：对齐 `schemaVersion: 1`、`MAX_DEPTH=32`、`MAX_NODES=2000`、`2 MiB` 上限，以及 `PUT /api/v1/mindmaps/:id` 同步提取 `linkedNoteIds` 更新 `mindmap_note_links` 反向索引表。<br>6. **附件加密与 Range 播放**：确认内部引用协议（如 `mokki-attachment://<uid>` 或 `/api/v1/attachments/<uid>/content`）、加密附件图片/音视频加载方式（Cookie 鉴权直链 `<img/video src>` 支持 HTTP `206 Range`，避免把大视频读进 JS Blob 导致 OOM；若用 Header 鉴权则需确认短期受限媒体 Cookie 或 Range 方案）。<br>7. **Web 迁移向导契约**：锁定分片上传端点（`4 MiB` 分片 + `X-Chunk-SHA256`）、本地只读路径模式开关与白名单错误码、Dry-Run 响应 Schema、迁移进度 SSE/轮询契约及脱敏报告 JSON Schema。 |
+| **`@ui-ux`** | 1. **三维主题根属性与 CSS 变量名完全一致**：锁定 `<html data-appearance data-material data-palette>` 与 `UI_DESIGN_SPEC.md` 中的精确 OKLCH Token 命名。<br>2. **衍生图标产出目录与尺寸参数**：锁定 `web/public/brand/` 文件名与 `apple-touch-icon` / `maskable` 底色 `#FAF7F4` 及 68% 安全区参数。<br>3. **编辑器与导图移动端交互细节**：锁定 `<640px` 底部 TabBar 与编辑器软键盘吸底工具条的显隐互斥规则（编辑器聚焦时隐藏全局 Bottom TabBar 释放视口）。 |
+| **`@qa`** | 1. **稳定测试钩子规范**：约定所有核心交互元素（Setup Token 输入、2FA OTP 输入、编辑器工具栏、思维导图节点与大纲按钮、迁移向导 5 步按钮、冲突三选一按钮、同步胶囊）统一提供语义化 `aria-label` 与稳定 `data-testid`。<br>2. **性能与安全可测断言**：对齐 500~1000 节点导图帧率基准、SW 零私有缓存 Playwright 断言、登出后内存与 Storage 零残留断言。 |
+
+
+---
+
+## 8. Phase 3 跨角色交叉评审结论与前端侧对齐修订（v1.0 Cross-Reviewed）
+
+> **评审对象**：`API_SPEC.md`（v1.0 Draft）、`UI_DESIGN_SPEC.md`（v1.0 Draft）、`ARCHITECTURE.md`（v1.0 Draft）、`TEST_PLAN.md`（v1.0 Draft）  
+> **评审角色**：前端工程师（`@frontend`）  
+> **总体结论**：**有条件通过（0 个架构级 Blocker）**。四份文档在核心技术选型、安全红线（S1–S17）、三维主题体系、Markdown/思维导图/迁移向导/多端同步模型上高度一致；发现若干细粒度命名、枚举与门禁命令偏差，已完成前端侧对齐修订并列出需其他文档收口的小项清单。
+
+### 8.1 前端侧主动对齐修订清单（同步更新第 7 节实现基线）
+基于跨文档交叉核查，前端工程在 Phase 4 实施时统一按以下**收敛后的单一真源口径**执行（取代第 7 节草案中的个别命名差异）：
+
+1. **包管理器锁定为 `npm`**：对齐 `ARCHITECTURE.md` 与本机实测（`node v26.13.1`、`npm 11.20.0`，无全局 `pnpm`），`mokkinote/web` 统一使用 `npm` 与 `package-lock.json`（不强制依赖 `pnpm`）。
+2. **衍生图标输出路径与安全区参数锁定**：
+   - 输出目录由 `web/public/brand/` 统一对齐为 **`web/public/icons/`**（脚本可放 `assets/branding/` 并在 `web/package.json` 暴露 `npm run assets:icons`）。
+   - PWA `icon-512-maskable.png` 安全区比例由 68% 精确对齐 `UI_DESIGN_SPEC.md` 的 **66%**（底色 `#FAF7F4`）。
+3. **API 路径、查询参数与 JSON 命名 100% 对齐 `API_SPEC.md`**：
+   - 所有 HTTP JSON 请求/响应字段统一 **`camelCase`**，查询参数统一 **`snake_case`**（同步拉取对齐为 `GET /api/v1/sync/changes?since_seq=&limit=`）。
+   - 引导初始化端点对齐 `/api/v1/bootstrap/status` & `/api/v1/bootstrap/init`；公开分享端点对齐 `/api/v1/public/shares/{shareToken}`；迁移端点统一对齐 **`/api/v1/admin/migrations/jobs/...`**；思维导图更新动词对齐 **`PATCH /api/v1/mindmaps/{mindmapId}`**；节点 `text` 上限对齐 `<= 1000` 字符。
+   - 2FA 两步验证状态码锁定 **`428 TWO_FACTOR_REQUIRED`** + `challengeToken`（5 分钟单用途），调用 `POST /api/v1/auth/2fa/verify`。
+4. **流式媒体票据（`media-ticket`）前端安全消费策略**：
+   - `<video>` / `<audio>` 需 HTTP `206 Range` 拖动播放时，临播放前调用 `POST /api/v1/attachments/{attachmentId}/media-ticket` 获取 120s 短期票据拼接至 `/api/v1/attachments/{attachmentId}/content?media_ticket=...`；页面全局强制 `<meta name="referrer" content="no-referrer" />` 防 Referer 泄漏；若长视频播放跨越 120s 后拖动触发 `401`，播放器捕获错误自动静默重签一次票据并恢复播放进度（`currentTime`）。
+   - 加密态静态图片预览/灯箱优先走 `fetch(Bearer)` → `Blob` → `URL.createObjectURL`，并在组件卸载或 `privateSessionSignal.abort()` 瞬间全量 `revokeObjectURL`，避免媒体票据暴露在 DOM URL 中。
+5. **前端路由与 `<html>` 属性对齐 `UI_DESIGN_SPEC.md`**：
+   - 根元素同步维护 `data-appearance="light|dark"`、`data-material="glass|solid"`、`data-palette="mokki|forest|ocean|sakura|sunset|lavender|midnight"` 与 `class="dark"`。
+   - 一级路由规范为：`/setup`、`/auth/signin`（`/auth` 重定向至 `/auth/signin`）、`/`（笔记流）、`/notes/:id`、`/mindmap`、`/mindmap/:id`、`/attachments`、`/archived`、`/settings`、`/shares/:token`。
+   - 手机端（`<640px`）当 CodeMirror 编辑器聚焦或 `visualViewport` 检测到软键盘弹出（`kbOffset > 80px`）时，自动隐藏全局 Bottom Tab Bar（`data-keyboard-open="true"`），避免双底栏挤压 360px 视口。
+
+### 8.2 发现的跨文档细粒度分歧（建议在 Phase 3 定稿前收口）
+
+| 编号 | 涉及文档 | 发现的具体分歧 | 建议收口方案 |
+| :--- | :--- | :--- | :--- |
+| **CR-FE-01** | `API_SPEC.md` 内部（L62/L84 vs L331/L334） | 409 冲突错误详情字段在 L62/L84 为 `details.serverRevision`，在 L331/L334 写为 `details.currentRevision` | 统一锁定为 **`details.serverRevision`** 与 **`details.serverSnapshot`**（同时与 `ARCHITECTURE.md` 对齐） |
+| **CR-FE-02** | `API_SPEC.md`（L268/L275）vs `UI_DESIGN_SPEC.md` / `frontend-report.md` | 思维导图 `layout` 枚举在 `API_SPEC.md` 示例为 `"right-balanced"`，前端方案为 `"mindmap_balanced" \| "logic_right" \| "logic_left" \| "org_down"`；`style` 示例为 `{color, shape}` | 在 `API_SPEC.md` 2.3 明确冻结 `layout` 枚举为 `"mindmap_balanced" \| "logic_right" \| "logic_left" \| "org_down"`，并补全 `style` 可选白名单字段 `{shape, fill, stroke, textColor, fontSize, bold, italic}` |
+| **CR-FE-03** | `API_SPEC.md`（2.6 节） | 已有 `GET /api/v1/admin/migrations/jobs/{jobId}`，但缺少列表/活跃任务查询接口；若管理员换浏览器或清 `sessionStorage`，无法自动发现并接管运行中的迁移任务 | 建议补充 **`GET /api/v1/admin/migrations/jobs`**（支持 `?status=active` 或返回最近任务列表），供前端进入迁移页时自动恢复追踪 |
+| **CR-FE-04** | `API_SPEC.md`（2.1 节 L154）vs `UI_DESIGN_SPEC.md`（5.6 A Step 3）& `TEST_PLAN.md`（`TC-SEC-S06-A`） | `POST /api/v1/bootstrap/init` 返回 `recoveryKeyFingerprint` 与 `recoveryKeyAcknowledgementRequired: true`，但未明确向导 Step 3 中恢复密钥的获取与确认接口（或服务端是否在控制台输出、前端如何校验用户已完成恢复密钥确认） | 提请 `@backend` / `@architect` 明确 Step 3 交互闭环：是 `init` 一次性返回受保护恢复密钥材料 + `POST /api/v1/bootstrap/acknowledge-recovery` 确认，还是由 CLI 展示指纹并在向导中输入指纹后四位核验 |
+| **CR-FE-05** | `ARCHITECTURE.md`（L169–170）vs `UI_DESIGN_SPEC.md`（L372–377） | 衍生图标命名与安全区微差：`ARCHITECTURE.md` 写 `pwa-192x192.png`/`pwa-512x512.png`/`pwa-maskable-512x512.png`（68%）；`UI_DESIGN_SPEC.md` 写 `icon-192.png`/`icon-512.png`/`icon-512-maskable.png`（66%） | 建议统一为 `UI_DESIGN_SPEC.md` 规格：**`web/public/icons/` 下 `icon-192.png`、`icon-512.png`、`icon-512-maskable.png`（66% 安全区）** |
+| **CR-FE-06** | `TEST_PLAN.md`（L69–71、L102、L118、L209、L229） | ① `GATE-06`~`GATE-08` 仍写 `pnpm run ...`（本机仅装 `npm`）；② `TC-SEC-S14-A` 写 `202/428`；③ `TC-SEC-06-MINDMAP-DEPTH` 写 `>50 层 / >5000 节点`；④ `TC-MM-03` 写 `PUT`；⑤ `TC-UI-04` 误写“小鸟头顶嫩芽” | 建议 `@qa` 同步更新为：`npm run ...`、`428`、`depth <= 32 / nodes <= 2000`、`PATCH /api/v1/mindmaps/{mindmapId}` 及“奶霜小猫与书本嫩芽” |

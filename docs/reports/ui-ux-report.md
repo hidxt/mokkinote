@@ -264,3 +264,22 @@
 ---
 
 *报告完成，等待 `@coordinator` 汇总并向用户确认以上设计取舍。*
+
+
+---
+
+## 7. Phase 2 设计阶段执行摘要（追加记录）
+
+> **更新时间**：2026-11-22（Phase 2 T2-03 完成）  
+> **核心交付物**：[UI_DESIGN_SPEC.md](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docs/UI_DESIGN_SPEC.md)（v1.0 Draft）
+
+1. **设计决策全面落地（对齐 `DECISIONS.md` DEC-009）**：
+   - 将三维正交外观架构（`data-appearance` × `data-material` × `data-palette`）转化为可直接嵌入 Tailwind v4 的完整 OKLCH CSS 变量表，涵盖默栖默认浅/深两套主题以及 `forest`/`ocean`/`sakura`/`sunset`/`lavender`/`midnight` 6 套扩展色板的双态补全。
+   - 对所有核心前背景组合执行了精确 WCAG 2.1 对比度计算验证（正文 12.42:1–14.94:1，主按钮与暖桃文本 4.91:1–8.58:1，100% 满足 AA/AAA；同步校深旧版 `sakura`/`sunset` 过浅主色）。
+   - 定义 L0–L3 四级玻璃材质与 `solid` 实体回退、4px 网格、`tabular-nums`、圆角、动效时长以及完整的 `prefers-reduced-transparency` / `prefers-contrast: more` / `forced-colors: active` / `prefers-reduced-motion: reduce` 无障碍降级规则。
+2. **品牌资产与基础组件规格化**：
+   - 固化 `mokkinote/app.png`（1254×1254、包围盒 `L=204, T=264, R=1048, B=1012`）的零改动与禁圆形硬裁切红线，明确 `≤48px` Favicon 紧致裁剪、Apple Touch `#FAF7F4` 实底、PWA `maskable` 66% 安全区及未来多端衍生规格。
+   - 统一 9 类基础组件（含修复旧版 `type="number"` 缺陷的 6 位 OTP 框、防窥模糊 Tag Chip、4 态 Sync Status Pill）。
+3. **7 大核心页面三端线框与交互闭环**：
+   - 完成 App Shell（桌面可展开/折叠导航 + 平板窄轨释放宽度 + 手机 Bottom Tab Bar + `100dvh`/安全区 + 移除 `user-scalable=no`）、笔记流与详情页、CodeMirror 6 + `remark/rehype` 实时分栏编辑器（含 `visualViewport` 吸底条）、传统层级式思维导图工作区（全画布胶囊、快捷键、关联笔记抽屉、手机大纲树降级）、附件媒体库（静态加密状态微标与流式解密预览边界）、首次管理员初始化与 TOTP 2FA、以及 Web 端 5 步 `mymemos` 迁移向导与 `409 Conflict` 双栏 Diff 三选一弹窗设计。
+4. **严格边界核查**：未修改 `mokkinote/app.png`、`old/*` 或其他团队成员负责的设计文档。

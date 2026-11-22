@@ -209,3 +209,89 @@
 3. 在第一次提交 `app.png` 之前，先落地 `.gitignore` 与密钥扫描（S28/S29）。
 4. 旧库快照一律"复制后再打开"（S24），所有 Agent 均不得以任何模式直接打开用户原始数据库文件。
 5. 16 份文档的清单请对照用户原始规定确认文件名（§2 警示）。
+
+
+---
+
+# 附录 A：Phase 3 最终交叉评审（planner-advisor 最后一轮）
+
+- 评审时间：2026-11-22 20:08–20:12（+08:00）
+- 评审基线：`docs/` 下各文件在 20:10:37 时的版本。评审期间 architect/backend/qa 仍在修订 `ARCHITECTURE`、`DATABASE_SPEC`、`API_SPEC`、`MIGRATION_SPEC`、`SECURITY`、`TEST_PLAN`。我已在 20:11 重新 grep 一次，凡是已经修好的项都单独列出，不再算作问题。
+- 审查方式：只读。读取了 `SECURITY.md` 全文、`DECISIONS.md` 全文、`DATABASE_SPEC.md` §1–§3 与 §4.4–§5、`MIGRATION_SPEC.md` §2–§5，以及 `TEST_PLAN.md` 中的 S13/S15 行；其余文档通过关键字 grep 核对（`import_jobs`、`blob_status`、`serverRevision`、`media_ticket`、CLI 命令名、`legacy_uid`、`content_sha256`、`rename`、`X-Forwarded`、CREATE TABLE 计数）。`UI_DESIGN_SPEC`、`frontend-report` 第 7 节、`DEVELOPMENT_PLAN` **没有逐行审阅**。
+
+## A.1 已闭合项（20:11 复核时已修复，不再是问题）
+
+| 项 | 现状证据 |
+|---|---|
+| `import_jobs.status` 枚举 | `DATABASE_SPEC.md:565` 的 10 个状态（`created…cancelled`）与 `API_SPEC.md:360` 完全一致 ✅ |
+| `attachments.blob_status` 显式列 | `DATABASE_SPEC.md:427`（CHECK 约束 + `idx_attachments_blob_status` 索引）；`MIGRATION_SPEC.md:108-113` 已改为使用该列 ✅ |
+| JSON 命名风格 | `API_SPEC.md:16-18` 规定 JSON 用 camelCase、查询参数用 snake_case；`ARCHITECTURE.md:153` 已改为 `serverRevision/serverSnapshot` ✅ |
+| `source_hashes_json`、`attachments.legacy_uid` | `DATABASE_SPEC.md:562`、`:419/:443` 已补上，与 MIGRATION 对齐 ✅ |
+| 表数量 | 29 条 `CREATE TABLE` + 1 条 `CREATE VIRTUAL TABLE`（`notes_fts`），与"29 表 + 1 FTS5"一致。编号写到 #30，是因为 FTS 占用了 #12，属于正常情况 ✅ |
+| media-ticket 测试 | `TEST_PLAN.md:102` 的 `TC-SEC-S13-C` 覆盖跨用户、跨附件、会话吊销/过期、`no-store` + `Referrer-Policy` + 日志脱敏四类断言 ✅ |
+| 安全基线 | S1–S17 在 `SECURITY.md §1` 中均能 1:1 对应到落地位置和测试 ID；失败关闭、`BEGIN IMMEDIATE` + `RowsAffected==1` 防抢注、TOTP 的 `last_used_step` CAS、持久化限流、恢复码原子消费、三件套先复制、`additionalScript` 移除，设计都扎实 ✅ |
+
+## A.2 安全红线终审：本轮必须修正的 Blocker（全部只需改文档，预计 < 1 小时）
+
+**B1 ★S6 与 S4 冲突：执行 `rekey-db` 后，恢复密钥路径会静默失效。**
+`SECURITY.md §2.2/§2.5` 规定服务端只保存 RecoveryKey 的 SHA-256 指纹，不保存明文。但 `§2.4` 的 `keys rekey-db` 会生成新的 DEK_db，并且只"原子替换 key-manifest"，没有说明 `recovery_wrapped_dek_db` 怎么处理。服务端手里没有 RecoveryKey，就无法用它去封装新 DEK。结果是：rekey 之后 manifest 里的恢复副本要么还是旧 DEK（无法解开新库），要么被删掉。不论哪种，★S6 的"仅凭 RecoveryKey 即可在新主机恢复"都会**在不报错的情况下失效**。
+→ 修正：`rekey-db`（以及将来轮换 `KEK_attach` 的命令）必须二选一：(a) 强制从 stdin 读入现有 RecoveryKey，校验其指纹后用它重新封装新 DEK；(b) 生成新的 RecoveryKey，强制管理员重新完成"抄录 + 二次确认"，并把 `recovery_key_confirmed` 置回 0。`DATABASE_SPEC §3.2` 的 `keys rekey` 同步修改，`TEST_PLAN` 增加 `TC-SEC-S06-AFTER-REKEY`：rekey 后只用 RecoveryKey 在新目录恢复，必须成功。
+
+**B2 ★S9 第 6 步的顺序写成了二选一，造成崩溃自愈语义不确定。**
+`SECURITY.md:125` 原文是"在事务提交后（或提交前写好新路径 rename）"。两种顺序对应的崩溃窗口完全不同：先 COMMIT 后 rename，崩溃时数据库已经指向一个**还不存在**的 `.enc` 路径，读请求会失败。
+→ 冻结为"**先 rename `.enc.tmp`→`.enc` 并 fsync 父目录 → 再 COMMIT 元数据 → 最后删除明文**"。自愈规则：状态为 `encrypting` 时，如果 `.enc` 存在且试解密哈希等于 `plain_sha256`，就补完元数据；否则删除 `.enc`/`.enc.tmp` 并回到 `plain`。同时写明：处于 `encrypting` 期间，读取一律走明文源文件。`ARCHITECTURE.md:164` 同步修改。
+
+**B3 media-ticket 的 120 秒 TTL 会打断长音视频播放（功能性缺陷）。**
+`<video>`/`<audio>` 在播放和拖动过程中会持续发起新的 Range 请求。如果每次请求都检查"签发后 120 秒内"，超过 2 分钟的录音或视频就会在中途返回 401。旧系统支持纯录音附件（DEC-009 Q2），这个场景一定会遇到。
+→ 二选一写入 `API_SPEC §2.4` 与 `SECURITY §4.2`：(a) TTL 只约束"开始播放"的时间点，之后的 Range 请求只校验会话是否有效、附件是否绑定（推荐，安全边界依然由会话吊销保证）；(b) 前端在收到 401 时自动续签并恢复 `currentTime`。补充测试：播放 5 分钟音频并在第 3 分钟拖动，不得中断。另外，`SECURITY §4.2` 需要补上 TEST_PLAN 已经断言的 `Referrer-Policy: no-referrer` 与日志脱敏条款，否则测试依据的条款不存在于规范里。
+
+**B4 ★S15 的测试执行的命令和规范规定的命令不是同一个。**
+规范 `SECURITY.md:181` 写的是 `mokkinote admin reset-2fa --db --manifest --username`，测试 `TEST_PLAN.md:104` 写的是 `mokkinote admin recovery --db --key-file --reset-2fa --user`。同样，`DATABASE_SPEC.md:87` 写 `keys rekey`，`SECURITY.md:75` 写 `keys rekey-db`。一票否决项的测试如果针对一个不存在的命令，就等于没有测试。
+→ 以 `SECURITY.md` 为唯一事实来源，统一 CLI 命令名和参数；建议在 `API_SPEC` 或 `OPERATIONS` 中补一张 CLI 命令总表。
+
+## A.3 Major（建议本轮一并修正；最迟在对应 Phase 4 里程碑开工前必须关闭）
+
+| ID | 问题 | 建议 |
+|---|---|---|
+| M1 | **单管理员被锁死的 DoS 风险**：`login_user:<username>` 连续失败 5 次就硬锁 15 分钟、指数退避到 60 分钟。攻击者知道管理员用户名后，可以持续把唯一管理员锁在门外 | 账号维度改为渐进延迟（或只限制来自未知 IP 的请求），IP 维度才使用硬锁；`admin reset-2fa` 之外再提供本地 `admin unlock` |
+| M2 | **反向代理下的客户端 IP 来源没有规定**：全文没有可信代理配置。直接读 `X-Forwarded-For` 可被伪造（绕过 IP 限流）；完全不读，则所有用户共用代理的 IP（一人触发，全员被锁） | 增加 `MOKKINOTE_TRUSTED_PROXIES`（CIDR 列表），只有来源属于可信代理时才解析 XFF；附测试 |
+| M3 | **rekey 之后旧加密备份无法恢复**：`backup-manifest` 记录了 `key_id`，但 `key-manifest` 没有规定保留历史 DEK 的封装 | key-manifest 按 `key_id` 保留历史封装（可设保留期），或者在 rekey 之后强制生成新的完整备份，并明示旧备份需要配套的旧 manifest |
+| M4 | **RecoveryKey 和 Setup Token 的传输与生命周期**：RecoveryKey 通过 `/bootstrap/init` 的 HTTP 响应返回；Setup Token 输出到 stderr，`MOKKINOTE_SETUP_TOKEN` 可能残留在 compose/env 文件里；没有规定在管理员确认之前（`recovery_key_confirmed=0`）系统怎么表现 | 初始化只允许走 HTTPS 或回环地址，响应加 `no-store`；确认之前强制显示阻断式横幅，并提供"重新生成恢复密钥"（需要再次认证）；初始化完成后忽略并提示删除 `MOKKINOTE_SETUP_TOKEN`；文档提醒 stderr 不要接入持久化日志 |
+| M5 | **重型作业之间互斥**：导入作业 Stage 2 会按"当前全局加密开关"写入暂存区，如果此时附件加密切换作业同时在跑，状态会混乱 | `import_jobs` 运行中禁止启动 `attachment_encryption_jobs`，反之亦然（全局重型作业锁），附测试 |
+| M6 | **迁移规范与 DDL 的命名残留差异** | `MIGRATION_SPEC.md:156` 写的 `UNIQUE(source_fingerprint, entity_type, source_key)` 应改为 DDL 中的 `source_table`；`MIGRATION_SPEC.md:152` 的 `content_sha256` 应改为 `plain_sha256`（TEST_PLAN:170 同样需要改） |
+| M7 | **明文残留的诚实声明**：S9 第 7 步写"安全删除旧明文"，但在 SSD/写时复制（CoW）文件系统上做不到；迁移快照 `tmp/import_<jobId>/snapshot/` 是旧库**明文**副本 | 规范改写为"删除"，并声明开启加密不会清理历史备份或磁盘残留；同时要求启动时清理残留的快照和暂存目录，且备份排除 `tmp/` |
+| M8 | **2FA 挑战令牌的消费语义**："消费即作废"会让用户输错一次验证码就得重新输密码 | 只有验证成功才作废；单个挑战令牌最多尝试 5 次，失败计入 `totp_*` 限流 |
+
+## A.4 工程阻塞：Windows CGO 工具链（提交用户决策）
+
+当前事实（引自 architect 的实测，`ARCHITECTURE.md:24-27`）：已有 go1.27.4（`CGO_ENABLED=0`）、node 26、npm 11.20；没有 gcc/clang/cl/zig/pnpm/docker/wsl。
+
+| 方案 | 内容 | 优点 | 风险/代价 | 结论 |
+|---|---|---|---|---|
+| **A（推荐）** | 安装 MSYS2 UCRT64：`mingw-w64-ucrt-x86_64-gcc`，按驱动需要再装 `pkgconf`/`openssl`；设置 `CGO_ENABLED=1` | 完全符合 DEC-009 Q5 的"标准 SQLCipher"；Windows 本机可以跑 `go test -race`（GATE-05）；和 Linux 生产格式一致 | 需要用户授权联网安装（约几百 MB，需要改 PATH）；MinGW 编译出的 exe 默认依赖 libgcc/libwinpthread，发布时要加 `-ldflags "-extldflags -static"` 并验证单文件可运行 | **采用** |
+| B | `zig cc` 作为 CGO 编译器（解压即用，不需要安装器） | 体积小，不改系统 | Windows 下 `-race` 和部分 cgo 链接的兼容性**未经验证**，需要实测 | 作为 A 无法安装时的备选 |
+| C | 纯 Go/WASM（`ncruces/go-sqlite3` + SQLite3MultipleCiphers，SQLCipher 兼容模式） | 无需任何 C 工具链 | **偏离 Q5，需要用户重新批准**；Windows 上没有 `-race`；需要与官方 `sqlcipher` CLI 做双向互读实测；性能较低 | 只作为最后手段 |
+| D | WSL2 / Docker Desktop | 和 Linux 生产环境一致 | 需要管理员权限，可能需要重启，安装更重 | 不推荐作为首选 |
+
+**驱动选型补充风险（M1 冒烟测试必须核实，目前没有证据）**：architect 列出的 `mutecomm/go-sqlcipher/v4` 内置的 SQLCipher 版本、加密后端和维护活跃度，我**没有核实过**。M1 应该实测 `PRAGMA cipher_version`，要求 ≥ 4.x 当前维护线，检查已知 CVE，并与官方 `sqlcipher` CLI 做双向互读。不达标时，改用"SQLCipher 官方 amalgamation + MSYS2 OpenSSL"的自维护 CGO 封装。
+**包管理**：统一使用 `npm` + `package-lock.json` 是合理的。请注意平台规则：在 Windows 沙箱里如果以后改用 pnpm，安装类命令必须由用户授权在沙箱外执行，这是使用 npm 的另一个理由。
+**Linux CI 是发布基准**：无论选哪个方案，release 产物和 `-race` 门禁都以 Linux CI 为准，Windows 本机只作为开发便利。
+
+## A.5 交付与验收准出结论
+
+**结论：有条件通过（Conditional Go）。** 设计文档的完整度和安全深度已经达到进入"Phase 3 用户最终审批"的水平，但需要满足以下条件：
+
+1. **B1–B4 必须在提交用户审批前修正**（主笔：B1/B2/B3 归 backend，对应 SECURITY/API_SPEC，并同步给 architect 修改 DATABASE_SPEC/ARCHITECTURE；B4 由 backend 与 qa 对齐）。修正后由 qa 复核 TEST_PLAN 的对应用例。
+2. M1–M8 由 coordinator 决定是本轮修正，还是登记进 `DECISIONS.md`，作为"相应 Phase 4 里程碑的开工门禁"。其中 M1/M2/M4 涉及公网部署安全，建议本轮修正。
+3. 文档冻结时，每份文档头部的状态从 `v1.0 Draft` 改为 `v1.0 Frozen`，并在变更记录中写入评审人和日期（符合原报告 §2.2/§2.3）。
+
+**需要交给用户拍板的事项：**
+- U1：CGO 工具链方案 A/B/C/D（推荐 A，需要用户授权联网安装 MSYS2）。
+- U2：media-ticket 的长播放策略（推荐"TTL 只约束开始播放 + 由会话吊销兜底"）。
+- U3：rekey 时 RecoveryKey 的处理方式：要求提供现有恢复密钥（推荐），或强制生成新的恢复密钥并重新确认。
+- U4：知悉并接受"在 L3 真库演练通过之前，生产迁移被禁止，发布说明须标注'真库待验'"（DEC-003 已定，这里请用户再次确认）。
+- U5：知悉"开启附件加密不会追溯清理历史备份和磁盘上的明文残留"。
+
+**未审范围（如实声明）**：`UI_DESIGN_SPEC.md`、`frontend-report.md` 第 7 节、`DEVELOPMENT_PLAN.md`、`ACCEPTANCE.md` 只做了关键字级抽查，没有逐行评审；同步协议（`SYNC_PROTOCOL` 的语义部分位于 ARCHITECTURE §同步）只核对了 `410 SYNC_CURSOR_EXPIRED` 与 `409 REVISION_CONFLICT` 的契约一致性。
+
+—— planner-advisor 本轮评审结束，临时顾问协作按章程终止。

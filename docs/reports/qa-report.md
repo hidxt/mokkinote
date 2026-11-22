@@ -315,3 +315,53 @@
    - `old/mymemos` 中的 **AI 写作助手 / 语音转写（STT） / OAuth2 SSO / Webhook**，以及 `old/chouchou` 中的 **念念（AI 日记会话） / 个人加密账本（Ledger） / 自定义背景图主题**，在 MokkiNote 首阶段是否需要作为活跃业务功能实现？还是仅要求迁移器在遇到这些表/设置时做到“安全识别并无损归档保留，不阻塞核心笔记与附件迁移”？
 3. **多用户旧库向 MokkiNote 迁移时的账号归属策略**：
    - 如果导入的 `mymemos` 旧库包含多个用户账号，您希望默认将所有旧笔记与附件**统一归集到当前 MokkiNote 管理员名下**（同时在元数据中保留原创建者标识），还是在 MokkiNote 中**按原用户名创建对应普通用户账号**？
+
+
+---
+
+## 7. Phase 2 总体测试规划更新记录（T2-05 执行摘要）
+
+- **更新日期**：2026-11-22（Phase 2 总体设计阶段）
+- **决策依据**：用户已正式批准 `DECISIONS.md` DEC-009（Q1–Q8），确认现网运行 `mymemos`、采纳三层迁移验证（`F1`~`F10` 合成夹具 + 无正文 `.schema` 采样 + 真库副本演练）、SQLCipher 标准 CGO 静态加密、附件默认不加密（可选开启 + 64KB 分块 AEAD 支持 HTTP `206 Range`，禁明文缩略图落盘）、首次初始化数据库级防并发抢注 + 一次性 `Setup Token`、移除高危 `additionalScript` 任意 JS 注入。
+- **核心交付文件**：已正式撰写并落盘 [mokkinote/docs/TEST_PLAN.md](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docs/TEST_PLAN.md)（v1.0 Draft）。
+
+### 7.1 `TEST_PLAN.md` 核心设计要点摘要
+
+1. **十层测试验证金字塔（L0 ~ L10）**：
+   - 确立从 `L0 纯逻辑单元测试` → `L1 存储层与 SQLCipher 页级加密集成测试` → `L2 REST API (/api/v1) 与 SSE 契约测试` → `L3 mymemos 迁移闭环测试 (F1~F10)` → `L4 安全红线专项测试 (S1~S17 & SEC-01~12)` → `L5 Go -race 并发竞态测试` → `L6 故障注入与崩溃恢复测试` → `L7 Vitest 前端组件与状态机测试` → `L8 Playwright 浏览器 E2E 测试` → `L9 六大视口响应式与四类无障碍媒体查询测试` → `L10 裸机恢复与 L3 真库副本演练` 的完整体系。
+2. **八大 CI 硬性质量门禁（`GATE-01` ~ `GATE-08`）**：
+   - 强制在每次提交与阶段准出校验：`old/*` 只读零改动检查（`GATE-01`）、`mokkinote/app.png` SHA-256 锁定校验（`GATE-02`）、Git 敏感文件（`.db`/`.key`/`.env`）零泄漏扫描（`GATE-03`）、SQLCipher CGO 编译与 `-race -count=1` 零竞态测试（`GATE-04`/`05`）、前端 TypeScript/Lint/Build/Vitest/Playwright E2E 零超时测试（`GATE-06`~`08`）。
+   - 明确 **0-Flake 与禁止假跳过（No Silent Skip）** 规则：所有 P0 安全与迁移用例严禁 `t.Skip()`，时间相关测试（TOTP 30s 窗口、15m 限流、分享过期）强制通过可注入 `Clock` 接口确定性推进。
+3. **`SECURITY.md` S1–S17 与 `SEC-01`~`SEC-12` 1:1 可追踪测试映射**：
+   - 为全部 17 条安全红线（含 9 项 ★ 一票否决项）分配唯一测试 ID（`TC-SEC-S01-A` ~ `TC-SEC-S17-A`），重点覆盖：
+     - **SQLCipher**：页头非 `SQLite format 3\000` 校验（`TC-SEC-S02-A`）、错密钥/缺密钥 Fail-Closed 且原库 SHA-256 不变（`TC-SEC-S03-A/B/C`）、`PRAGMA rekey` 轮换与中断恢复（`TC-SEC-S04-A/B`）、裸机凭恢复密钥恢复演练（`TC-SEC-S06-B`）、加密态 WAL 与 `temp_store=MEMORY`（`TC-SEC-S07-A`）。
+     - **可选附件静态加密**：默认 `plain` 关闭态验证（`TC-SEC-S08-A`）、单文件 7 步状态机每一步注入 `ENOSPC`/哈希不匹配/进程 `kill` 的崩溃恢复与混合过渡期透明读取（`TC-SEC-S09-A/B/C`）、64KB 分块 AEAD 跨块 HTTP `206 Range` 读取与块重排/截断/跨附件互换/单比特翻转攻击拦截（`TC-SEC-S10-A/B/C/D`）、禁明文缩略图落盘与 Service Worker 禁缓存私有资源（`TC-SEC-S11-A/B`）。
+     - **认证与 2FA**：20 并发协程抢注管理员 + 一次性 `Setup Token` 校验（`TC-SEC-S12-A/B/C`）、10 并发协程同码重放 TOTP 的数据库 `WHERE last_used_step < ?` CAS 拦截（`TC-SEC-S14-B`）、持久化 `auth_rate_limits` 表确保**重启服务不重置 2FA/登录锁定状态**（`TC-SEC-S14-D`）、服务器本地离线 CLI 锁死恢复兜底（`TC-SEC-S15-B`）。
+4. **`mymemos` 迁移 `F1`~`F10` 夹具生成器与 `TC-MIG-01`~`12` 细化**：
+   - 吸收 `@backend` 与 `@planner-advisor` 在 Phase 1 发现的细节：在 `F7` 中增加对 `mymemos` 历史 `attachment_service.go:458-470` 绝对路径缺陷（`/var/opt/memos/assets/...` 与 `D:\memos\data\assets\...`）的安全后缀回退匹配测试；在 `F5` 中增加对 `chouchou 0.28.5` 主题背景图与未确认念念会话图片的过滤与扩展表无损归档测试；在 `F10` 中增加“先复制 `.db`+`-wal`+`-shm` 三件套到隔离目录再打开”以及“文件头偏移 18-19 为 WAL (`0x02`) 但缺失 `-wal` 文件时阻断告警”的专项断言。
+5. **性能与可靠性量化 SLA 基线（`PERF-01` ~ `PERF-05`）**：
+   - 万条笔记 SQLCipher 游标分页 P95 `≤ 50ms`、全文检索+标签过滤 P95 `≤ 150ms`；500 节点思维导图首次布局 `≤ 300ms`、节点折叠重布局 `≤ 50ms`；200MB 视频分块 AEAD 流式上传/Range 播放堆内存增量峰值 `≤ 32MB`。
+
+
+---
+
+## 8. Phase 3 全员设计交叉评审记录（T3-01 QA 终审）
+
+- **评审日期**：2026-11-22
+- **受审文档**：`ARCHITECTURE.md`、`DATABASE_SPEC.md`、`API_SPEC.md`、`MIGRATION_SPEC.md`、`SECURITY.md`、`UI_DESIGN_SPEC.md`、`frontend-report.md`（第 7 节）
+- **同步修订文档**：[mokkinote/docs/TEST_PLAN.md](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docs/TEST_PLAN.md) 已升级至 **v1.0 Cross-Reviewed**。
+
+### 8.1 交叉评审核心核查与补强结果
+
+1. **`media-ticket` 流式媒体票据安全边界补强（`TC-SEC-S13-C`）**：
+   - 核验 `POST /api/v1/attachments/{attachmentId}/media-ticket`（120s TTL）：在 `TEST_PLAN.md` 新增四重安全断言：① 跨用户越权签发拦截（`403/404`）；② 跨附件串用拦截（`401/403`）；③ 绑定 `session_id` 登出/吊销或 `token_version` 递增时**未满 120s 亦立即失效**；④ `/content` 响应强制 `Cache-Control: private, no-store` + `Referrer-Policy: no-referrer`，且服务端日志自动脱敏 `?media_ticket=[REDACTED]`。
+2. **本机 Windows CGO / `-race` 与 `npm` 工具链门禁落地（`GATE-00` & `GATE-06`~`08`）**：
+   - 针对本机 Windows 当前缺少 `gcc`/C 编译器而仅预装 `npm 11.20.0` 的实测现状：
+     - 将 `TEST_PLAN.md` 前端 CI 门禁命令统一更新为 **`npm run ...`**；
+     - 新增 **`GATE-00`（Phase 4 M1 前置工具链与 SQLCipher CGO 就绪门禁）**，强制在业务开发前验证 C 编译器（MSYS2 UCRT64 `mingw-w64-ucrt-x86_64-gcc`）、`PRAGMA cipher_version`、落地 `.db` 页级真加密文件头以及 `CGO_ENABLED=1 go test -race`，严禁静默降级为明文 SQLite 或跳过 `-race`。
+3. **跨文档枚举、容量与状态流对齐**：
+   - 补齐 `TC-SYNC-05`（`410 SYNC_CURSOR_EXPIRED` 同步游标过期全量基线重置测试）；
+   - 将 `TC-SEC-06-MINDMAP-DEPTH` 容量上限精确对齐至 `MAX_DEPTH = 32`、`MAX_NODES = 2000`、`<= 2 MiB`；
+   - 对齐 `attachments.blob_status`（`'ready' | 'missing_blob' | 'external'`）、`import_jobs.status` 10 态枚举、全局 `camelCase` JSON 响应信封、`web/public/icons/` 衍生路径与 PWA Maskable `66%` 安全区；
+   - 新增 `TEST_PLAN.md` 第 5.5 节《前端自动化测试稳定钩子规范（`data-testid` Contract）》。
+4. **QA 最终评审结论**：**PASS（无阻塞性架构或安全缺陷，具备提交用户审批并进入 Phase 4 的完整条件）**。
