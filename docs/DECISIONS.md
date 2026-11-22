@@ -1,0 +1,69 @@
+# MokkiNote（默栖）重要技术与治理决策记录 (`DECISIONS.md`)
+
+> 文档负责人：项目经理（Master Agent）  
+> 最后更新：2026-11-22
+
+---
+
+## DEC-001：原项目 `chouchou` 安全隔离目录选址为 `old/chouchou/`
+
+- **日期**：2026-11-22（Phase 0）
+- **决策人**：项目经理（依据项目章程第四条安全规则）
+- **背景**：工作目录下 `old/` 已存在，并非 Git 仓库，且内部已包含用户提前放置的重要兼容性参考目录 `old/mymemos/`。
+- **决策**：保持 `old/mymemos/` 原位完全不动，在验证 `git ls-remote git@github.com:hidxt/chouchou.git` 通过后，将 `chouchou` 仓库安全 Clone 至 `old/chouchou/`。
+- **影响**：`OLD_PROJECT_DIR` = `old/chouchou`，`MYMEMOS_DIR` = `old/mymemos`，两者均设为严格只读参考目录。
+
+## DEC-002：正式品牌图标 `mokkinote/app.png` 核验与保护
+
+- **日期**：2026-11-22（Phase 0）
+- **事实依据**：`mokkinote/app.png` 为有效 PNG 文件，`1254 × 1254`、`Format32bppArgb`、四角全透明（A=0）、707,927 字节，SHA-256 = `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A`；非透明主体包围盒 `L=204, T=264, R=1048, B=1012`（四周自带约 16%–21% 呼吸留白）。
+- **决策**：锁定为只读原始品牌资产；严禁修改或替换原文件；禁止对其做圆形硬裁切；衍生图标（含 `≤48px` 紧致裁切 Favicon、Apple Touch 实底、PWA maskable 安全区等）于 Phase 2/4 在独立资源目录生成。
+
+## DEC-003：`old/mymemos/` 缺少真实 SQLite 样本数据库的诚实声明策略
+
+- **日期**：2026-11-22（Phase 0 / Phase 1 复核）
+- **事实依据**：递归排查 `old/mymemos/` 与 `old/chouchou/` 均无任何 `.db`/`.sqlite`/`.sqlite3`/`.db-wal`/`.db-shm` 文件，且 `old/chouchou/docs/operations/sqlite-upgrade.md` 明确记录生产库尚未检视。
+- **决策**：建立三层验证策略（L1 合成夹具 `F1`~`F10` → L2 无正文 `.schema` 指纹比对 → L3 真库只读副本演练）；在 L3 实测通过前，绝不宣称完成真实 `mymemos` 库完整兼容验收。
+
+## DEC-004：Swarm 团队初始模型与工作区模式配置
+
+- **日期**：2026-11-22（Phase 0）
+- **决策**：5 固定专业 Agent 严格按章程模型创建；临时顾问 `planner-advisor` 使用 `claude-opus-5-5-medium`，保留至 Phase 2 总体设计与安全审查完成后即终止协作；Phase 1 使用 `workspace: "inherit"` + 独占报告文件路径防冲突。
+
+## DEC-005：确认 `old/chouchou` 为 `old/mymemos` 直系后代，重构功能对比模型
+
+- **日期**：2026-11-22（Phase 1）
+- **事实依据**：`git -C old/chouchou merge-base --is-ancestor dd55dba4 HEAD` 返回 `0`；`old/chouchou` 在 `old/mymemos`（`0.28.1`，11 表）之上追加 54 提交与 15 张表（`0.28.5`，26 表）并删减 31 个语言包。
+- **决策**：功能规划不再按“二选一平行分叉”处理，而是按 **“`mymemos` 基线 + `chouchou` 增量清单 + MokkiNote 核心新增”** 结构化提交用户逐项决策；数据迁移以 `mymemos` 11 表为核心兼容基线，同时对 `chouchou` 额外 15 表做到无报错识别与无损归档。
+
+## DEC-006：首次 Git 提交前先行建立零泄漏 `.gitignore`
+
+- **日期**：2026-11-22（Phase 1）
+- **决策**：采纳 `@planner-advisor` 建议，在 `mokkinote/` 落地严格 `.gitignore`，拦截 `*.db`、`*.sqlite*`、`*-wal`、`*-shm`、`*.key`、`*.pem`、`.env*`、`data/`、`staging/`、`backups/`、`fixtures/real/` 等敏感路径。
+
+## DEC-007：旧库只读迁移强制“先复制三件套、后只读打开副本”
+
+- **日期**：2026-11-22（Phase 1）
+- **事实依据**：`old/chouchou/docs/operations/sqlite-upgrade.md` 证实，对 WAL 模式 SQLite 数据库直接使用 `mode=ro` 打开仍可能在原目录创建 `-shm` 文件，不满足字节级零副作用。
+- **决策**：严禁任何工具或迁移器原地打开用户原始数据库文件，必须先将 `.db` + `-wal` + `-shm` 作为整体复制到受控隔离临时目录后再打开校验，迁移前后核验源文件 SHA-256 100% 不变。
+
+## DEC-008：附件静态加密默认策略校正为“默认关闭、管理员可选开启”
+
+- **日期**：2026-11-22（Phase 1）
+- **背景**：`@planner-advisor` 在其报告 D9 中曾建议新实例默认开启附件加密。
+- **决策**：经项目经理对照项目章程第十一条原文（“附件、图片默认不加密，管理员可以在设置中选择开启静态加密”），予以校正：**附件与图片默认不加密（明文存储），管理员可在系统设置中显式开启/关闭静态加密，开关驱动完整的单文件原子加解密迁移与故障恢复流程**。
+
+## DEC-009：用户正式批准 Phase 1 全部决策项（Q1–Q8）并授权本地提交
+
+- **日期**：2026-11-22（Phase 1 出口 → Phase 2 启动）
+- **审批人**：用户（书面确认）
+- **已锁定决策内容**：
+  - **Q1（真库来源与验证策略）**：用户确认当前生产实际运行的是 **`mymemos`**；采纳团队三层验证方案（合成夹具 `F1`~`F10` + 无正文 `.schema` 采样 + 真库副本演练，未完成真库演练前如实标注“真库待验”）。
+  - **Q2（旧功能首期取舍）**：首期聚焦核心笔记、传统层级思维导图、附件媒体库（含纯录音附件）、标签树与配色/防窥模糊、6 套扩展配色主题、TOTP 2FA、多设备同步与 `mymemos` 无损迁移；`chouchou` 增量（念念/账本/私人背景图）与 `mymemos` 边缘功能（AI 助手/STT/Leaflet 地图/Webhook/SSO/Explore）在迁移时 **100% 识别并无损归档**，活跃 UI 延后；**用户正式批准移除高危 `additionalScript` 任意 JS 注入及首阶段不沿用 `desktop/windows` C# 在线薄壳**。
+  - **Q3（思维导图边界）**：传统层级式思维导图作为独立文档类型持久化（权威树 JSON + `schema_version` + `revision` 乐观锁），支持与笔记双向关联、手机端大纲编辑+画布缩放预览、预留 PNG/SVG/Markdown/JSON 导出接口；首期不含多人实时协作与 `.xmind` 原生文件解析。
+  - **Q4（Markdown 编辑器）**：采用 **CodeMirror 6 源码编辑 + 统一 `remark/rehype` 实时分栏预览**（桌面三态切换，移动端编辑/预览双 Tab + 键盘吸底工具条）。
+  - **Q5（SQLCipher 与构建约束）**：接受采用**标准 SQLCipher CGO / 原生绑定**实现真全库页级静态加密；密钥管理采用独立密钥文件/环境变量 + 首次强制备份离线恢复密钥。
+  - **Q6（附件加密与流式播放）**：附件默认不加密、管理员可选开启；开启后采用**分块 AEAD** 支持 HTTP `206 Range` 拖动播放，禁止明文缩略图落盘。
+  - **Q7（初始化、旧账号与旧分享）**：首启启用数据库级防并发抢注 + 一次性 `Setup Token`；单用户旧库默认归属新管理员并保留原创建者元数据，多用户可在向导选择“归集”或“锁定态受限用户”；旧 `memo_share` 默认禁用态导入（向导可勾选保持生效）；旧会话/PAT/密码/明文外部 Key 一律不迁移。
+  - **Q8（UI 色板与 Git 本地提交）**：① 默认采用源自 `app.png` 的灰绿嫩芽（`#5F745B`）+ 暖桃书签（`#D68D78`）温润磨砂玻璃风，支持“外观 × 材质 × 色板”切换；② 授权在 `mokkinote` 仓库执行 Phase 0-1 本地 Git 提交（纳入 `.gitignore`、`app.png`、`docs/`），**不执行 `git push`**。
+

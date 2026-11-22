@@ -1,0 +1,45 @@
+# MokkiNote (.gitignore) - Zero-Leak Security Baseline
+
+# SQLite / SQLCipher databases and WAL/SHM files (NEVER commit)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db3
+
+# Keys, certificates, secrets, and environment files (NEVER commit)
+*.key
+*.pem
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+*master_key*
+*secret_key*
+*recovery-codes*
+
+# Runtime data, backups, migration staging, and real user fixtures
+/data/
+/staging/
+/backups/
+/tmp/
+/fixtures/real/
+/private-fixtures/
+*.chouchou-ledger
+
+# Build & tool caches
+/dist/
+/build/
+/bin/
+node_modules/
+coverage/
+.vite/
+.DS_Store
+Thumbs.db
