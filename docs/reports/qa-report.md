@@ -507,6 +507,68 @@
 
 - **QA 最终签核结论**：**APPROVED FOR RELEASE（MokkiNote v1.0.0 全仓质量门禁、安全红线 S1–S17、合成夹具迁移矩阵 F1–F10 与裸机灾难恢复演练 100% 验收通过）**。
 
+---
+
+## 13. 真实 `old/mymemos` 二进制真库演练与最终迁移签核（`T5-REAL-DRILL`）
+
+- **执行日期**：2026-11-23
+- **隔离演练二进制**：`C:\Users\auzasr\.gemini\antigravity\brain\9acca627-93f0-43b2-8ac3-60448fd25d32\scratch\mymemos-bin\memos-windows-amd64.exe`（由 `@coordinator` 编译至隔离目录；严禁直接执行或修改只读目录 `old/mymemos` / `old/chouchou`）
+- **新增测试文件**：`mokkinote/tests/m3_migration/real_mymemos_binary_drill_test.go`（`TestRealMymemosBinaryDrill_StartGenerateMigrateAndVerify`）
+- **复现命令**：
+  ```powershell
+  Set-Location "mokkinote"
+  $env:PATH = "C:\Users\auzasr\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+  $env:CGO_ENABLED = "1"
+  $env:CGO_CFLAGS = "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1"
+  go test -tags "sqlite_fts5" -race -count=1 -v ./tests/m3_migration ./tests/gate00
+  ```
+  - 沙盒环境下因隔离目录读取与本地回环端口受限，`TestRealMymemosBinaryDrill_StartGenerateMigrateAndVerify` 会自动安全 `t.Skip`（其余 `9/9` `MIG` 测试与 `4/4` `GATE` 测试全部 PASS，耗时 `35.005s` + `3.714s`）；
+  - 非沙盒本地实测（`task-795`，`Exit Code 0`）**未跳过任何用例**：`TestRealMymemosBinaryDrill_StartGenerateMigrateAndVerify` 实测耗时 `2.20s` **PASS**，`./tests/m3_migration` **10/10 PASS**（`23.020s`），`./tests/gate00` **4/4 PASS**（`4.722s`，`GATE-00 active SQLCipher version: 4.4.2 community`）。
+
+### 13.1 真实 `memos-windows-amd64.exe` 生成的源数据快照与校验和
+
+演练用例真实启动 `memos-windows-amd64.exe --addr 127.0.0.1 --port <freePort> --data <mymemos-data> --driver sqlite`，通过 `old/mymemos` 官方 HTTP API（`/api/v1/users`、`UpdateUserSetting`、PAT、TOTP 2FA、Instance `SHORTCUTS`/`STORAGE`/`TAGS`/`AI`、`/api/v1/memos`、`PATCH /api/v1/{name}?updateMask=pinned`、`SetMemoRelations`、`CreateMemoComment`、`UpsertMemoReaction`、`CreateMemoShare`、`CreateAttachment` 及 `/file/attachments/...?thumbnail=true`）造数后优雅停机。在不触碰源目录的前提下，通过独立复制 `inspect_copy.db` 检查得到：
+
+- **源库表行数统计**：
+  - `user: 2`、`user_setting: 6`、`system_setting: 4`、`memo: 5`（4 条顶层备忘录 + 1 条 `COMMENT`）、`memo_relation: 2`（1 条 `REFERENCE` + 1 条 `COMMENT`）、`attachment: 3`、`reaction: 1`、`memo_share: 1`
+- **迁移前源数据目录文件与 SHA-256（共 5 个文件）**：
+
+| 相对路径 | 字节数 | SHA-256 |
+| :--- | ---: | :--- |
+| `memos_prod.db` | 114,688 | `f0f1a40a0f4baedf2fdd25a7ebc455238606e24dedf06801eab7bba83461a7af` |
+| `assets/1795432584_7dea861f-0165-4448-bff2-ae509f43a239_real_photo.png` | 6,988 | `36a3851b6730e826be7a4183db2ea1ec4ad4f377172a06acb5cf6e5959d334d4` |
+| `assets/1795432584_0515d7aa-bd6e-4167-bd3a-1b68cf8165ae_real_doc.txt` | 59 | `a3dba0ec5db71a1ca302e0f8d9870235913a83d35cd00bfaaab8437436392dde` |
+| `assets/1795432584_77e2af18-3bce-48c3-9829-11409aed633e_standalone_real.txt` | 41 | `397c847e41215e3b554f659e5c39ece73958d4d1201fb3f28b78973b99ee1d7c` |
+| `.thumbnail_cache/AhoQXQ955wd3bXphZNL7Kf.v2.jpeg` | 14,753 | `15277a806ba14909f324ea941504607a7959dc70252babdf760fd8c77cf6e1fe` |
+
+- **真实 `LOCAL` 附件路径兼容性验证**：`old/mymemos` 在 Windows 下实际将绝对路径（如 `C:/Users/.../mymemos-data/assets/...`）写入 `attachment.reference`，MokkiNote 迁移器正确归一化解析全部 3 枚附件（`localReady: 3`），并完整跳过 `.thumbnail_cache/*.jpeg` 缓存文件。
+
+### 13.2 5 步流迁移对账、安全脱敏与迁移后全链路实测结论
+
+1. **只读隔离零污染**：Preflight 识别 `product=mymemos`、`schema=0.28.1`、`walMissingWarning=true`；迁移前与迁移后源 `mymemos-data` 目录全部 5 个文件的路径集合、字节数与 SHA-256 **100% 一致**，零 `-wal`/`-shm` 或临时产物残留。
+2. **实体无损对账汇总（Migration Summary）**：
+   - `notes`: `SourceCount=4, ImportedCount=4, SkippedIdempotentCount=0, QuarantinedOrphanCount=0, SkippedByPolicy=0, ModifiedInTargetCount=0, ImportedDisabled=0`
+   - `comments`: `SourceCount=1, ImportedCount=1`
+   - `links`: `SourceCount=1, ImportedCount=1`
+   - `attachments`: `SourceCount=3, ImportedCount=3, Breakdown={localReady: 3}`
+   - `reactions`: `SourceCount=1, ImportedCount=1`
+   - `shares`: `SourceCount=1, ImportedCount=1, ImportedDisabled=1`
+   - `savedFilters`: `SourceCount=1, ImportedCount=1`
+3. **安全红线清洗**：
+   - 迁移 JSON / Markdown 报告正则扫描零 `$2[aby]$` bcrypt 哈希、零明文 AI `apiKey`、零 PAT、零 TOTP Secret 泄露；
+   - 目标 `users` 表 `password_hash LIKE '$2%'` 计数为 `0`，`note_shares` 表 `enabled = 1` 计数为 `0`。
+4. **语义保真与附件逐字节一致**：
+   - `GET /api/v1/notes?status=active` 返回 3 条顶层笔记，`GET /api/v1/notes?status=archived` 返回 1 条归档笔记（`Archived Real Drill Note 3`），评论已独立剥离（`CommentCount == 1`）；
+   - Memo 1 `IsPinned == true`、`BlurContent == true`、详情含 `real_photo.png` 与 `👍` reaction；`/api/v1/saved-filters` 包含 `Real Work Todos`；
+   - 3 枚迁移附件全部为 `ready`，下载字节与源 `real_photo.png`（SHA-256）、`real_doc.txt`、`standalone_real.txt` **100% 一致**。
+5. **迁移后 E2E、S9 静态加密、幂等复导与库完整性**：
+   - 完成迁移后 FTS5 检索（`GET /api/v1/search?q=SQLCipher`）、笔记二次编辑（`PATCH /api/v1/notes/{id}`）、绑定层级思维导图（`POST /api/v1/mindmaps`）、开启 S9 附件静态加密（`POST /api/v1/admin/storage/encryption/toggle`）并验证加密后下载 `real_photo.png` SHA-256 一致、增量同步 `/api/v1/sync/changes?since_seq=0&limit=500` 非空；
+   - 同源二次幂等重导返回 `notes: ImportedCount=0, SkippedIdempotentCount=4, ModifiedInTargetCount>=1`，且本地已二次编辑的 Memo 1 内容未被覆盖；最终 `store.IntegrityCheck(ctx)` 通过。
+6. **诚实边界说明**：本次演练验证了真实编译运行的 `old/mymemos 0.28.1`（`memos-windows-amd64.exe`）二进制所生成的真实 SQLite 数据库与 `LOCAL` 附件资产的端到端无缝迁移；外部用户脱敏生产库副本仍未随工作区提供，若需对特定历史生产库做上线前预检，可使用 MokkiNote Web 迁移向导 Step 2（只读 Preflight）直接检查。
+
+- **QA 最终签核结论（含真实二进制演练）**：**APPROVED FOR RELEASE（MokkiNote v1.0.0 全仓基线 + 真实 `old/mymemos 0.28.1` 二进制端到端迁移演练 + `GATE-00`~`03` 全部实测验收通过）**。
+
+
 
 
 

@@ -103,6 +103,14 @@
   2. 严禁触碰 `old/mymemos`、`old/chouchou`、`mokkinote/app.png`、`web/`、`tests/`、`docs/` 及其他已交付后端包；严禁执行 `git commit`/`git push` 或复制任何旧项目代码；
   3. 全部产出必须由 `@backend` 审核、接入 `internal/httpapi/` 并由 `@qa`（`gemini-4-argon-high`）基于 `F1`~`F10` 夹具以 `-race` 独立验收。
 
+## DEC-013：测试工程师（`qa`）依据章程回退规则临时切换至 `gemini-4-hydrogen-high`
+
+- **切换时间**：2026-11-23 19:04 (UTC+8)
+- **切换原因**：在执行 `T5-REAL-DRILL` 时，系统明确返回默认模型 `gemini-4-argon-high` 达到额度上限不可调用：`RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 144h3m21s`。
+- **受影响任务**：`T5-REAL-DRILL`（使用隔离 `old/mymemos` 真实二进制生成 SQLite 数据库并执行端到端真库迁移演练与签核）。
+- **执行操作**：严格遵守章程第二条“测试工程师模型回退规则”，将 `qa` 临时切换为指定回退模型 `gemini-4-hydrogen-high`（并即时纠正平台异常状态，绝不采用其他非允许模型）；待 `gemini-4-argon-high` 额度恢复后优先切回。
+
+
 
 
 

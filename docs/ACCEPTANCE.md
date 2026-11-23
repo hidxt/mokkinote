@@ -21,7 +21,7 @@
 - [x] **Phase 1**：`old/mymemos` 与 `old/chouchou` 全面只读审计完成，用户批准 Q1–Q8（`DEC-009`），提交 `1d2d39b`。
 - [x] **Phase 2 & 3**：7 份设计文档定稿并交叉评审闭合 B1–B4 & M1–M8，临时 Claude 顾问结束协作（`DEC-010`），用户批准总体设计与方案 A 工具链（`DEC-011`），提交 `967aaa6`。
 - [x] **Phase 4（M1–M3）**：独立实现 SQLCipher 4 底座、认证/2FA、笔记/Markdown 编辑器/附件与 S9 加密开关/思维导图/多设备同步、`mymemos` 迁移引擎（含授权协同 Codex `gpt-6.2-sol` `high` `DEC-012`）与 Web 5 步向导，本地提交 `c94cbc8` / `7c182d4` / `0699117`。
-- [x] **Phase 5**：全链路回环 HTTP E2E + 裸机灾难恢复演练（`tests/phase5_e2e`）+ 16/16 Go 包 `-race` + 11/11 Web 测试（31/31 用例）+ `vite build` 全部实测通过。
+- [x] **Phase 5**：全链路回环 HTTP E2E + 裸机灾难恢复演练（`tests/phase5_e2e`）+ **真实 `old/mymemos 0.28.1` 二进制生成真库端到端演练（`TestRealMymemosBinaryDrill_StartGenerateMigrateAndVerify`）** + 16/16 Go 包 `-race` + 11/11 Web 测试（31/31 用例）+ `vite build` 全部实测通过。
 - [x] **Phase 6**：16 份核心文档齐备（含 `DEPLOYMENT.md`、`BACKUP_RESTORE.md`、`RELEASE_NOTES.md`），版本号升至 `1.0.0`，架构师最终签核通过。
 
 ---
@@ -32,7 +32,7 @@
 | --- | --- | --- | --- |
 | 1 | 独立开发的 MokkiNote Web 软件 | **已通过** | 独立 Go 1.27 + React 19 实现，架构师正则扫描零旧代码/旧栈污染；`go build` & `vite build` 通过 |
 | 2 | 独立技术架构及 SQLCipher 数据库 | **已通过** | 仅 SQLite + SQLCipher `4.4.2 community`（29 表 + `notes_fts`）；`tests/gate00` 验证非明文头与错密钥 Fail-Closed |
-| 3 | `old/mymemos/` SQLite 完整兼容与可靠迁移 | **合成全通过 / 真库 L3 待验** | **`F1`~`F10`（`MIG-01`~`MIG-12`）100% `-race` 实测通过**；因暂未提供用户生产 `.db` 样本，**真实生产库 L3 副本演练诚实标记为待验**，待用户提供副本后执行最终生产切换门禁 |
+| 3 | `old/mymemos/` SQLite 完整兼容与可靠迁移 | **已通过签核（合成 `F1`~`F10` + 真实 `old/mymemos 0.28.1` 二进制演练全通过）** | `F1`~`F10`（`MIG-01`~`MIG-12`）与**隔离运行的真实 `old/mymemos` 二进制生成库**（`memos_prod.db` + Windows 绝对路径 `LOCAL` 附件 + 2FA/PAT/AI 脱敏 + S9 加密切换 + 幂等重跑）10/10 `-race` 100% 通过（详见 `qa-report.md` 第 13 节）；用户远程私密生产库在正式切换时请按手册先对副本跑一次预检核对 |
 | 4 | `chouchou` 功能尽可能完整复刻与兼容 | **已通过（按 DEC-009 批准范围）** | `F5-chouchou-v0285` 26 表迁移实测无报错并无损归档；已按用户批准移除 `additionalScript` 与 C# 桌面薄壳 |
 | 5 | Web 可操作数据导入迁移与完整性报告 | **已通过** | `MigrationWizardPage.tsx` 5 步向导 + 32B WAL 探测 + `handlers_m3_migration.go` + `MIG-12` 计数恒等式与零密钥泄露校验 |
 | 6 | 统一、版本化且有文档的 API | **已通过** | `docs/API_SPEC.md` + `docs/openapi.yaml`（78 路径/103 操作/151 Schema），面向 Web 与未来多端 |

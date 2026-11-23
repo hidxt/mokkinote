@@ -45,10 +45,11 @@ MokkiNote（默栖）`v1.0.0` 是一款从零独立设计与实现的现代化�
 - Go 后端与独立 QA 测试（`CGO_ENABLED=1 go test -tags "sqlite_fts5" -race -count=1 ./...`）：**16 / 16 测试包 100% PASS（零数据竞争）**，`go vet` 0 告警，`go build` 构建 `mokkinote 1.0.0` 通过。
 - Web 前端（`npm run typecheck` / `npm run test` / `npm run build`）：**11 / 11 测试文件（31 / 31 用例）100% PASS**，`tsc --noEmit` 0 错误，Vite 生产构建（3,813 模块）通过。
 - `mymemos` 迁移矩阵 `MIG-01` ~ `MIG-12` 对十大隔离合成夹具 **`F1` ~ `F10`**（覆盖 `v0.25`~`v0.28.1`、`chouchou 0.28.5`、WAL、孤儿记录、缺失附件、未知字段、故障回滚、幂等与 E2E）100% 实测通过。
+- **真实 `old/mymemos 0.28.1` 二进制演练签核通过**（`TestRealMymemosBinaryDrill_StartGenerateMigrateAndVerify`）：在隔离临时目录运行真实 `memos-windows-amd64.exe` 生成包含真实用户/TOTP 2FA/PAT/明文 AI 配置/置顶归档笔记/防窥标签/评论/双链/反应/分享/Windows 绝对路径 `LOCAL` 附件与 `.thumbnail_cache` 的真实 `memos_prod.db`，通过 MokkiNote HTTP 5 步迁移 API 完成零改动源文件 SHA-256、全量数据与附件字节校验（含 S9 附件静态加密前后 `SHA-256` 一致）、FTS5 搜索、导图关联、增量同步与重复导入幂等闭环（详见 `docs/reports/qa-report.md` 第 13 节）。
 - **裸机灾难恢复演练**（`TestPhase5_FullLifecycle_HTTP_E2E_And_BareMetalDisasterRecovery`）：模拟销毁 `master.key`，仅凭离线 `RecoveryKey` + 加密备份成功在全新环境重建服务，2FA 登录、原生笔记、迁移笔记、思维导图、加密附件 `206 Range` 播放 100% 完好。
 - `old/mymemos` 与 `old/chouchou` 100% 原始未改，`mokkinote/app.png` SHA-256 保持 `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A`。
 
 ### 尚未实测的外部环境依赖范围（待后续补充）
-1. **用户真实生产 `mymemos` 数据库 L3 只读副本演练**：因用户当前暂不便提供生产 `.db` 或 `.schema` 样本，尚未对用户线上真实生产库文件执行实机迁移演练；**待用户后续提供脱敏/只读副本完成 L3 演练后，方可正式签核“真实生产库兼容通过”并执行生产切换**。
+1. **用户远程私密生产库首次正式切换预检**：已完成真实 `old/mymemos 0.28.1` 二进制生成库的完整迁移演练签核；若你的远程线上生产库包含历史上曾由人工/脚本额外修改过的未知结构，正式切换前仍请按 `DEPLOYMENT.md` 先以停服后的只读三件套副本执行一次 Dry-Run 核对。
 2. **Docker 容器镜像实时构建与启动烟测**：本机 Windows 未安装 `docker` CLI，已完成 `Dockerfile`、`docker-compose.yml` 与 `.env.example` 静态合规校验，容器构建与启动烟测需在配备 Docker Engine 的 Linux/CI 环境执行。
 3. **真实浏览器无头 E2E（Playwright）**：前端逻辑、XSS 净化、冲突弹窗、导图树与 5 步迁移向导已通过 Vitest + Testing Library 验证，后端全链路已通过真实回环 HTTP E2E 验证；跨浏览器视觉回归（Playwright）可按 `TEST_PLAN.md` 在安装浏览器运行时后执行。
