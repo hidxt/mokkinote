@@ -38,6 +38,6 @@
 | 11 | `ACCEPTANCE.md` | 阶段准出标准与 16 项最终交付验收判定条件 | `coordinator` + `qa` | 全体 | Phase 2 | v0.1 基线 |
 | 12 | `PROGRESS.md` | 项目进度、任务看板（负责人/交付/依赖/状态）与风险跟踪 | `coordinator` | 全体 | 持续维护 | 已更新至 Phase 1 末 |
 | 13 | `DECISIONS.md` | 重要技术与产品治理决策记录（ADR / 用户审批日志） | `coordinator` | `architect` | 持续维护 | 已更新至 DEC-008 |
-| 14 | `DEPLOYMENT.md` | 自托管部署、HTTPS、环境变量、首次初始化、版本升级与排障 | `backend` + `architect` | `qa` | Phase 6 | 待编写（Phase 6） |
-| 15 | `BACKUP_RESTORE.md` | 数据库、附件、SQLCipher 密钥备份/轮换/灾难恢复与演练手册 | `backend` + `architect` | `qa` | Phase 6 | 待编写（Phase 6） |
-| 16 | `RELEASE_NOTES.md` | 版本更新记录、迁移须知、已知问题与未验证范围诚实声明 | `coordinator` | `qa` | Phase 6 | 待编写（Phase 6） |
+| 14 | `DEPLOYMENT.md` | 自托管部署、HTTPS、环境变量、首次初始化、版本升级与排障 | `backend` + `architect` | `qa` | Phase 6 | 已交付（v1.0） |
+| 15 | `BACKUP_RESTORE.md` | 数据库、附件、SQLCipher 密钥备份/轮换/灾难恢复与演练手册 | `backend` + `architect` | `qa` | Phase 6 | 已交付（v1.0） |
+| 16 | `RELEASE_NOTES.md` | 版本更新记录、迁移须知、已知问题与未验证范围诚实声明 | `coordinator` | `qa` | Phase 6 | 已交付（v1.0.0） |

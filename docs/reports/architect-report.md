@@ -334,3 +334,41 @@ MokkiNote 定位为**独立设计、全项目仅 SQLite + SQLCipher、支持统�
    - 宿主机默认仅绑定 `127.0.0.1:8080:8080`，附带 Caddy 与 Nginx HTTPS 反向代理及 SSE/Range 配置示例。
 3. **[.env.example](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/.env.example)**：
    - 完整记录全部 `MOKKINOTE_*` 变量与安全默认值（零真实密钥）。
+
+
+---
+
+## 8. Phase 5-6 最终独立架构与交付规范签核（2026-11-23）
+
+### 8.1 独立架构与依赖红线复核
+
+对全仓（`mokkinote/go.mod`、`mokkinote/web/package.json`、`mokkinote/internal/`、`mokkinote/cmd/`、`mokkinote/web/src/`、`mokkinote/tests/`）执行静态扫描与只读审计：
+
+1. **数据库引擎单一性**：`mokkinote/go.mod` 仅引入 `github.com/mutecomm/go-sqlcipher/v4 v4.4.2`（SQLite + SQLCipher 4），全仓零 PostgreSQL / MySQL / MongoDB / Redis 依赖。
+2. **零上游 Memos 代码复制与零旧栈残留**：Python 正则扫描 `mokkinote/internal`、`mokkinote/cmd`、`mokkinote/web/src`、`mokkinote/tests` 全部 `.go`/`.ts`/`.tsx` 源码，针对 `usememos|connectrpc|modernc\.org|lib/pq|pgx|go-sql-driver|go-redis|mongo-driver|labstack/echo|google\.golang\.org/grpc` 的命中数为 **`[]`（0 命中）**。
+3. **只读隔离与品牌资源完整性**：`git -C "old/mymemos" status --short`、`git -C "old/chouchou" status --short` 均为空；`mokkinote/app.png` SHA-256 保持 `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A`。
+
+### 8.2 统一版本化 `/api/v1` REST + SSE 多端扩展就绪度复核
+
+核查 `internal/httpapi/router.go`、`internal/config/config.go` 与 `docs/openapi.yaml`：
+- **单协议收口完成**：全部 M1–M3 能力统一收敛在 `/healthz` 与 `/api/v1/*`（含认证/2FA/PAT/会话、笔记/评论/双链/标签/防窥/分享/日历/FTS5 搜索、附件分片上传/`media-ticket`/`206 Range`/静态加密状态机、传统层级思维导图 Schema v1、增量同步 `/sync/changes` + 用户隔离 SSE `/sync/events`、5 步旧库迁移向导），无多网关权限分叉。
+- **未来多端（Windows / macOS / Android / iOS / CLI）就绪**：请求响应统一 `camelCase` JSON 信封与 RFC 3339 UTC 毫秒时间戳；`clientType` 与 `X-Client-Type` 显式区分 `web|pwa`（`mokki_refresh` `HttpOnly` Cookie）与原生/CLI（Body `refreshToken` 轮换 + PAT）；所有高危操作（改密、2FA 变更、PAT 创建/吊销、附件加密开关、历史迁移）受 `RequireJWTOnly` 强制隔离；所有可变实体具备 `If-Match`/`expectedRevision`（`409 REVISION_CONFLICT`）与 `Idempotency-Key` 幂等保障。
+
+### 8.3 容器化部署基线与源码路径一致性核查
+
+核查时 `mokkinote/docs/DEPLOYMENT.md` 与 `mokkinote/docs/BACKUP_RESTORE.md` 尚未落盘（由 `@backend` 同步编写中），因此直接以 `cmd/mokkinote/main.go`、`internal/config/config.go`、`internal/attachments/service.go` 源码与 `Dockerfile`、`docker-compose.yml`、`.env.example` 逐项比对：
+
+1. **已对齐项**：
+   - `Dockerfile` 设定 `WORKDIR /app` 并将构建产物拷贝至 `/app/web/dist`，与 `cmd/mokkinote/main.go`（L151-156：`MOKKINOTE_STATIC_DIR` 缺省探测 `./web/dist`）及 `internal/httpapi/router.go`（L267-294：`handleSPAStatic`）直接开箱兼容。
+   - `MOKKINOTE_MANIFEST_PATH=/etc/mokkinote/keys/key-manifest.json` 与 `MOKKINOTE_MASTER_KEY_FILE=/run/secrets/master.key:ro` 均物理隔离在 `MOKKINOTE_DATA_DIR` 之外，严格满足 S1 要求。
+2. **路径对齐完成（依 `#80` 调度已即时修订 `Dockerfile`、`docker-compose.yml` 与 `.env.example`）**：
+   - `internal/attachments/service.go`（L115）与 `cmd/mokkinote/main.go`（L145）将附件落盘根目录派生为 `filepath.Join(cfg.DataDir, "attachments")`，将迁移临时目录派生为 `filepath.Join(cfg.DataDir, "tmp")`。
+   - 初版抽检时发现 `Dockerfile`/`docker-compose.yml` 将 `MOKKINOTE_DATA_DIR` 设为 `/var/lib/mokkinote/db` 会导致 `./data/attachments` 挂载卷未被使用；已按 `#80` 指示同步修订：
+     - `Dockerfile` 与 `docker-compose.yml` 统一设为 `MOKKINOTE_DATA_DIR=/var/lib/mokkinote` + `MOKKINOTE_DB_PATH=/var/lib/mokkinote/db/mokkinote.db` + `MOKKINOTE_STATIC_DIR=/app/web/dist`，并分别挂载 `./data/db:/var/lib/mokkinote/db:rw`、`./data/attachments:/var/lib/mokkinote/attachments:rw`、`./data/tmp:/var/lib/mokkinote/tmp:rw`（适配 `read_only: true` 根文件系统），同时确保 `/etc/mokkinote/keys` 与 `/run/secrets/master.key:ro` 均严格位于 `MOKKINOTE_DATA_DIR` 之外（符合 S1）。
+     - `.env.example` 同步更新为 `MOKKINOTE_DATA_DIR=./data`、`MOKKINOTE_DB_PATH=./data/db/mokkinote.db`、`MOKKINOTE_STATIC_DIR=./web/dist`。
+3. **未实跑项诚实记录**：当前 Windows 宿主机未安装 `docker` CLI，未在本地执行 `docker build` / `docker compose up` 容器构建实测，需在具备 Docker Engine 的 Linux/CI 环境完成容器镜像构建与启动烟测。
+
+### 8.4 架构师最终签核结论
+
+- **结论**：**通过 Phase 5-6 独立架构、多端扩展性与部署基线签核（Approved；容器构建烟测待 Linux/CI Docker Engine 环境补执行）**。
+- MokkiNote 核心数据库模型、密码学信封、SQLCipher 4 页级加密、分块 AEAD、Server-First 多设备同步、统一 `/api/v1` REST + SSE 契约、5 步无损只读迁移设计及自托管容器卷映射基线已全部对齐并符合 `ARCHITECTURE.md`、`DATABASE_SPEC.md`、`API_SPEC.md` 与 `SECURITY.md`。

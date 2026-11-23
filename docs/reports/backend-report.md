@@ -316,3 +316,26 @@ Get-ChildItem -LiteralPath "...\old\mymemos\store\migration\sqlite" -Recurse -Fi
 1. **`DATABASE_SPEC.md` `attachments` 表缺失文件字段**：目前 `MIGRATION_SPEC.md` 约定缺失本地文件时写入 `storage_path=''` + `external_meta_json={"blobStatus":"missing_blob"}`，可在 Phase 3 与 `@architect` 确认是否提升为 `attachments.blob_status` 显式列（`'ready' | 'missing_blob' | 'external'`）以便媒体库列表直接索引筛选。
 2. **`import_jobs.status` 枚举对齐**：`API_SPEC.md` 列出了 `uploading / snapshotted / preflight_failed / cancelled`，`DATABASE_SPEC.md` 当前 CHECK 约束为 `uploaded / dry_run_ready / running / completed / failed / rolled_back`，Phase 3 需与 `@architect` & `@frontend` 统一为完全一致的状态枚举。
 3. **JSON 字段命名风格（`camelCase` vs `snake_case`）**：`API_SPEC.md` 统一响应/请求 JSON 使用 `camelCase`（如 `serverRevision`, `serverSnapshot`），`ARCHITECTURE.md` 示例中曾出现 `server_revision`/`server_snapshot`，Phase 3 需与 `@architect` & `@frontend` 锁定唯一命名规范并写入 `openapi.yaml`。
+
+
+---
+
+## 7. Phase 4–6 后端工程实现、实测验收与发布收口记录（2026-11-23）
+
+### 7.1 独立后端模块总览（零复制旧代码、纯 SQLite + SQLCipher 4）
+
+| 里程碑 | 交付包与文件 | 核心能力与安全红线落地 |
+| :--- | :--- | :--- |
+| **M1** | `go.mod` / `go.sum`、`internal/config/`、`internal/crypto/`、`internal/db/`、`internal/auth/`、`internal/httpapi/`、`cmd/mokkinote/` | SQLCipher 4.4.2 CGO 双池（`WritePool` `BEGIN IMMEDIATE` + `ReadPool` `query_only=ON`）与 Fail-Closed（S2/S3/S5）；KEK/DEK 双路径 `key-manifest.json`（S1/S4/S6/B1，`TOTPKey` 由 `KEKAttach` 派生跨轮换稳定）；Argon2id（`t=3, m=64MiB, p=4`）；64 KiB `MOKKIENC` 分块 AEAD 与 O(1) `DecryptRange`（S10）；单例 `instance_bootstrap` 防抢注 + `Setup Token` + M4 传输门禁（S12）；TOTP SQL 原子 CAS 防重放 + M8 挑战容错 + 持久化 `auth_rate_limits`（S13/S14/S15）；`media-ticket` 15m 单附件票据 + URL 日志脱敏（B3）；Cookie CSRF（`X-Requested-With: MokkiNote` + 同源校验）与 JWT-only 隔离。 |
+| **M2** | `internal/sync/`、`internal/notes/`、`internal/attachments/`、`internal/mindmaps/`、`internal/auth/{settings,admin_users}.go`、`internal/httpapi/handlers_m2_*.go` | `sync_change_log` 增量拉取（`410 SYNC_CURSOR_EXPIRED`）与按 `ownerID` 隔离 SSE Hub（`SEC-11`）+ `Idempotency-Key`；笔记/评论分离/双向反链/标签与防窥 `tag_styles`/表情反应/收藏筛选/公开分享隔离（`SEC-04`）/参数化 FTS5（`SEC-01`）/实例 IANA 时区日历热力图；附件默认明文 `plain`（DEC-008）、EXIF 剥离、SVG `CSP: default-src 'none'`（`SEC-02`）、HTTP `206 Range`、S9 可选静态加密开关原子状态机（含 `FaultHook` 与全局 `409 OPERATION_IN_PROGRESS` 互斥）；独立层级思维导图 `MindmapDocumentV1`（环路/`depth<=32`/`nodes<=2000`/`<=2MiB`/样式白名单/`409 REVISION_CONFLICT`/关联笔记优雅降级）；SPA 静态目录托管与 `/api/v1/admin/settings`（永久拒 `additionalScript` DEC-009）。 |
+| **M3** | `internal/migration/`（审查与异步/Windows 兼容加固）、`internal/httpapi/handlers_m3_migration.go`、`internal/httpapi/m3_migration_api_test.go`、`cmd/mokkinote/main.go` | 完成 `internal/migration/` 契约审查与 `StartExecute`/`Wait()` 拆分、`safeRename`/`safeLink` Windows AppContainer 兼容加固；打通 `attachments/blobs` 共享落盘根路径与启动前 `migSvc.Recover(ctx)` 崩溃自愈；完整挂载管理员 JWT-only 5 步迁移 API（兼容前端 `/uploads` 3 步分片、`/chunks` 直传、`/source-path`、`/preflight`、`/execute` 字符串/整数 `legacyUserId`、`/events` SSE、`/report` JSON/Markdown、`/cancel`、`/staging`）。 |
+| **Phase 6** | `internal/config/config.go`（`AppVersion = "1.0.0"`）、`docs/DEPLOYMENT.md`、`docs/BACKUP_RESTORE.md` | 升级发布版本号至 `1.0.0`；补齐 Windows 原生 MinGW-w64 与 Linux/Docker 自托管部署手册、HTTPS 反代（Caddy/Nginx SSE+Range）配置、加密热备/密钥轮换（`rewrap-kek`/`rekey-db`）/裸机恢复（`keys recover`）/2FA 锁死离线重置（`admin reset-2fa`）操作手册及 SSD/CoW 诚实声明。 |
+
+### 7.2 最终实测与红线复核
+
+- **编译与版本验证**：使用 WinLibs MinGW-w64 `gcc 16.2.0` + `Go 1.27.4` + `CGO_ENABLED=1`：
+  - `go vet -tags "sqlite_fts5" ./...`：**Exit Code 0**
+  - `go build -tags "sqlite_fts5" ./cmd/mokkinote`：**Exit Code 0**，`./mokkinote.exe version` 输出 **`mokkinote 1.0.0`**（临时测试二进制已清理，工作区无残留 `.exe`）。
+- **并发与全量测试**：`CGO_ENABLED=1 go test -tags "sqlite_fts5" -race -count=1 ./internal/...` **10/10 包全部 PASS**（零数据竞争）。
+- **绝对只读红线**：`git -C old/mymemos status --short` 与 `git -C old/chouchou status --short` 均为空；`mokkinote/app.png` 全程零改动。
+- **诚实边界声明**：所有自动化兼容测试均基于 `F1`~`F10` 合成旧库夹具实测 100% 通过；针对用户真实生产 `mymemos` 数据库副本的 L3 实库演练待用户提供副本后即可按 `DEPLOYMENT.md` 迁移向导直接执行。

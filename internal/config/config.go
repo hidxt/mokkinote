@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const AppVersion = "0.1.0-m1"
+const AppVersion = "1.0.0"
 
 // Config holds runtime configuration for the MokkiNote server and CLI tools.
 type Config struct {

@@ -49,9 +49,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 mokki \
     && useradd --system --uid 10001 --gid mokki --home-dir /app --shell /usr/sbin/nologin mokki \
-    && mkdir -p /app/web/dist /var/lib/mokkinote/db /var/lib/mokkinote/attachments /etc/mokkinote/keys /run/secrets \
+    && mkdir -p /app/web/dist /var/lib/mokkinote/db /var/lib/mokkinote/attachments /var/lib/mokkinote/tmp /etc/mokkinote/keys /run/secrets \
     && chown -R mokki:mokki /app /var/lib/mokkinote /etc/mokkinote/keys \
-    && chmod 0700 /var/lib/mokkinote/db /var/lib/mokkinote/attachments /etc/mokkinote/keys
+    && chmod 0700 /var/lib/mokkinote /var/lib/mokkinote/db /var/lib/mokkinote/attachments /var/lib/mokkinote/tmp /etc/mokkinote/keys
 
 WORKDIR /app
 
@@ -59,15 +59,16 @@ COPY --from=go-builder --chown=mokki:mokki /out/mokkinote /usr/local/bin/mokkino
 COPY --from=web-builder --chown=mokki:mokki /src/web/dist /app/web/dist
 
 # Runtime defaults follow SECURITY.md S1 physical key/data separation:
-# - DB & data reside under /var/lib/mokkinote/db
-# - Attachments reside under /var/lib/mokkinote/attachments
+# - DataDir is /var/lib/mokkinote (attachments under /var/lib/mokkinote/attachments, staging under /var/lib/mokkinote/tmp)
+# - SQLCipher DB resides under /var/lib/mokkinote/db/mokkinote.db
 # - key-manifest.json resides under /etc/mokkinote/keys (outside DataDir)
 # - Master key should be mounted read-only at /run/secrets/master.key (0600/0400)
 ENV MOKKINOTE_ADDR=0.0.0.0:8080 \
-    MOKKINOTE_DATA_DIR=/var/lib/mokkinote/db \
+    MOKKINOTE_DATA_DIR=/var/lib/mokkinote \
     MOKKINOTE_DB_PATH=/var/lib/mokkinote/db/mokkinote.db \
     MOKKINOTE_MANIFEST_PATH=/etc/mokkinote/keys/key-manifest.json \
     MOKKINOTE_MASTER_KEY_FILE=/run/secrets/master.key \
+    MOKKINOTE_STATIC_DIR=/app/web/dist \
     MOKKINOTE_TIMEZONE=Asia/Shanghai
 
 USER mokki:mokki

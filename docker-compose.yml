@@ -3,12 +3,12 @@
 # Pre-start checklist (SECURITY.md S1 physical key/data separation):
 #   1. Copy .env.example to .env and adjust timezone / origin / proxy settings.
 #   2. Create host directories with strict permissions:
-#        mkdir -p ./data/db ./data/attachments ./keys ./secrets
+#        mkdir -p ./data/db ./data/attachments ./data/tmp ./keys ./secrets
 #        openssl rand -hex 32 > ./secrets/master.key
 #        chmod 0600 ./secrets/master.key
 #        chown -R 10001:10001 ./data ./keys
 #        chown 10001:10001 ./secrets/master.key && chmod 0400 ./secrets/master.key
-#   3. Keep ./secrets/master.key and ./keys PHYSICALLY SEPARATE from ./data/db
+#   3. Keep ./secrets/master.key and ./keys PHYSICALLY SEPARATE from ./data
 #      and NEVER include ./secrets or ./keys in database backups.
 
 services:
@@ -22,10 +22,11 @@ services:
     environment:
       # Listen on all container interfaces while publishing ONLY to host loopback below.
       MOKKINOTE_ADDR: "0.0.0.0:8080"
-      MOKKINOTE_DATA_DIR: "/var/lib/mokkinote/db"
+      MOKKINOTE_DATA_DIR: "/var/lib/mokkinote"
       MOKKINOTE_DB_PATH: "/var/lib/mokkinote/db/mokkinote.db"
       MOKKINOTE_MANIFEST_PATH: "/etc/mokkinote/keys/key-manifest.json"
       MOKKINOTE_MASTER_KEY_FILE: "/run/secrets/master.key"
+      MOKKINOTE_STATIC_DIR: "/app/web/dist"
       MOKKINOTE_TIMEZONE: "${MOKKINOTE_TIMEZONE:-Asia/Shanghai}"
       MOKKINOTE_HTTPS: "${MOKKINOTE_HTTPS:-false}"
       MOKKINOTE_TRUSTED_PROXIES: "${MOKKINOTE_TRUSTED_PROXIES:-}"
@@ -37,8 +38,10 @@ services:
     volumes:
       # Isolated database volume (SQLCipher .db, -wal, -shm, encrypted backups)
       - ./data/db:/var/lib/mokkinote/db:rw
-      # Isolated attachment blob volume
+      # Isolated attachment blob volume ($MOKKINOTE_DATA_DIR/attachments)
       - ./data/attachments:/var/lib/mokkinote/attachments:rw
+      # Isolated migration staging/temp directory ($MOKKINOTE_DATA_DIR/tmp under read_only rootfs)
+      - ./data/tmp:/var/lib/mokkinote/tmp:rw
       # Isolated key-manifest directory (must remain outside MOKKINOTE_DATA_DIR;
       # may be switched to :ro after initial bootstrap if no in-container rekey is run)
       - ./keys:/etc/mokkinote/keys:rw

@@ -447,5 +447,66 @@
 | **`MIG-08`** | `TestMIG08_IdempotentReimport_And_TargetModificationProtection` | `F2-v0275-legacy` | 同一旧库连续导入两次：第二次 0 新增 (`SkippedIdempotentCount == SourceCount`)；首次导入后在 MokkiNote 内二次编辑过的笔记在重导时被识别为 `ModifiedInTargetCount >= 1`，**本地修改内容 100% 保留绝不被旧库覆写** | `1.20s` | **PASS** |
 | **`MIG-09`** | `TestMIG09_FaultInjectionRollback_StagingCleanup_And_EncryptionJobMutex` | `F1-v0281-full` | 通过 `FaultHook` 在 `StageAfterFilePublish`（DB 写入与附件发布后、事务提交前）注入崩溃故障：验证事务原子回滚至 `StatusRolledBack`（目标库 `notes=0`、`attachments=0`）并清理临时发布文件；清除故障后重试 100% 成功；同时验证 `attachment_encryption_jobs(running)` 期间触发迁移执行返回 `409 OPERATION_IN_PROGRESS` | `2.57s` | **PASS** |
 
+---
+
+## 12. Phase 5 最终全链路集成、安全与裸机灾难恢复验收结论（`T5-QA`）
+
+- **执行日期**：2026-11-23
+- **版本基线**：`MokkiNote 1.0.0`（SQLite 3 + SQLCipher `4.4.2 community`，Go `1.27` + MinGW-w64 GCC `16.2.0` `CGO_ENABLED=1`）
+- **复现命令**：
+  ```powershell
+  $env:PATH = "C:\Users\auzasr\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+  $env:CGO_ENABLED = "1"
+  $env:CGO_CFLAGS = "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1"
+  Set-Location "mokkinote"
+  go vet -tags "sqlite_fts5" ./...
+  go test -tags "sqlite_fts5" -race -count=1 ./...
+  npm --prefix web run typecheck
+  npm --prefix web run test
+  npm --prefix web run build
+  ```
+
+### 12.1 Phase 5 全链路 HTTP E2E 与裸机灾难恢复演练（`tests/phase5_e2e/phase5_e2e_test.go`）
+
+`TestPhase5_FullLifecycle_HTTP_E2E_And_BareMetalDisasterRecovery`（实测耗时 `3.04s`，全仓无缓存并发执行耗时 `9.25s`，**PASS**）在真实 `httptest.Server` + `http.Client` 全栈协议链路上串联并验证了 7 大核心生命周期闭环：
+
+1. **探活、SPA 静态托管与首次管理员初始化防抢注**：
+   - `GET /healthz`（`200 OK`）→ `GET /`（SPA `index.html` 静态托管）→ `GET /api/v1/bootstrap/status`（`initialized: false`）→ 凭一次性 `Setup Token` 完成 `POST /api/v1/bootstrap/init`（`201 Created`）→ `POST /api/v1/bootstrap/acknowledge-recovery` 校验离线 256-bit `RecoveryKey`（`recoveryKeyConfirmed: true`）→ 二次调用 `/api/v1/bootstrap/init` 返回 `410 Gone`（`BOOTSTRAP_LOCKED`）。
+2. **TOTP 2FA 绑定与挑战登录闭环**：
+   - `POST /api/v1/auth/2fa/setup` → `POST /api/v1/auth/2fa/enable` 绑定 TOTP 并生成 10 枚一次性恢复码 → `POST /api/v1/auth/logout` 登出 → 重新登录触发 `428 Precondition Required`（`TWO_FACTOR_REQUIRED`）→ `POST /api/v1/auth/2fa/verify` 提交 6 位 TOTP 验证码获取正式会话。
+3. **原生笔记、防窥标签、独立评论、双向反链与公开分享安全（`SEC-04`）**：
+   - 创建含 `#vault/secret`、围栏代码块与任务列表的置顶笔记 → `PUT /api/v1/tag-styles` 开启 `blurContent: true` → 创建关联笔记与独立评论 → 创建公开分享链接并校验 `/api/v1/public/shares/{shareToken}` 零 `ownerId` 泄露。
+4. **传统层级式思维导图工作区与冲突保护**：
+   - `POST /api/v1/mindmaps` 创建绑定笔记的层级树（`MindmapDocumentV1`）→ `POST /api/v1/mindmaps/{id}/export` 验证 Markdown 与 JSON 导出 → 更新版本后以旧 `expectedRevision=1` 提交触发 `409 REVISION_CONFLICT`。
+5. **可选附件静态加密状态机与跨分块 `media-ticket` HTTP `206 Range` 流式播放**：
+   - 上传 `200 KiB`（4 × 64 KiB 分块）视频附件 → 验证默认落盘为 `encryptionState='plain'`（`TC-SEC-S08-A`）→ 签发 15 分钟 `media-ticket` 并执行跨分块 `Range: bytes=40000-140000` 流式读取（`206 Partial Content`）→ 管理员调用 `POST /api/v1/admin/storage/encryption/toggle` 开启静态加密并等待后台作业完成 → 校验磁盘 `.mokkienc` 文件头为 `MOKKIENC` 且无明文泄漏 → 再次通过 `media-ticket` 发起 `Range: bytes=40000-140000` 请求，流式解密字节 `SHA-256` 与原明文切片 **100% 一致**。
+6. **Web 端 5 步流 `mymemos`（`F1-v0281-full`）全量迁移与多设备增量同步**：
+   - 通过 `/api/v1/admin/migrations/jobs*` 完整导入 `F1` 旧库 → 校验对账报告 `status: "completed"` → 实测迁移后笔记 FTS5 全文检索（`GET /api/v1/search?q=mymemos`）与多设备增量拉取（`GET /api/v1/sync/changes?since_seq=0`）。
+7. **裸机灾难恢复演练（`S6` / `L10` 最终一票否决验收项）**：
+   - 调用 `store.BackupEncrypted`（`VACUUM INTO`）生成在线一致性 SQLCipher 加密备份并校验无明文 SQLite 头；
+   - 关闭原服务并清零销毁原 `master.key`（模拟宿主机损毁且原主密钥彻底丢失，仅保留离线 256-bit `RecoveryKey` + 加密数据库备份 + `key-manifest.json` + `attachments/` 目录）；
+   - 在全新隔离目录生成新 `newKekMaster`，调用 `crypto.RecoverManifest` 仅凭 `RecoveryKey` 解封 `DEK_db` 与 `KEK_attach`，打开恢复后的 SQLCipher 数据库（`IntegrityCheck = ok`）并启动新 HTTP 服务；
+   - 在裸机恢复实例上实测：**管理员 2FA 登录成功**（证实从 `KEK_attach` 派生的 `TOTPKey` 在裸机恢复后完全保持一致）、原生笔记与 `F1` 迁移笔记 100% 完好可搜、层级思维导图完整可读、`200 KiB` 加密附件跨分块 HTTP `206 Range` 流式解密 `SHA-256` **100% 一致**。
+
+### 12.2 全仓无缓存最终回归统计（Go `-race -count=1` + 前端 Vitest / Build + 合规门禁）
+
+| 验证维度 | 实测范围 / 包列表 | 结果统计 | 状态 |
+| :--- | :--- | :--- | :--- |
+| **Go 静态检查 (`GATE-04`)** | `CGO_ENABLED=1 go vet -tags "sqlite_fts5" ./...` | 0 警告、0 错误（`Exit Code 0`） | **PASS** |
+| **Go 全仓无缓存竞态回归 (`GATE-05`)** | `CGO_ENABLED=1 go test -tags "sqlite_fts5" -race -count=1 ./...`<br>覆盖全部 **16 个测试包**：<br>• 后端 10 包：`internal/{attachments,auth,config,crypto,db,httpapi,migration,mindmaps,notes,sync}`<br>• QA 6 包：`tests/{fixtures/mymemosgen,gate00,m1_security,m2_integration,m3_migration,phase5_e2e}` | **16 / 16 测试包 100% PASS**，零数据竞争（0 Data Races） | **PASS** |
+| **前端类型、单测与生产构建 (`GATE-06`~`07`)** | `npm --prefix mokkinote/web run typecheck` (`tsc --noEmit`)<br>`npm --prefix mokkinote/web run test` (`vitest run`)<br>`npm --prefix mokkinote/web run build` (`vite build`) | TypeScript 0 错误；**11 个测试文件 / 31 项单测 100% PASS**；`web/dist` 生产构建成功 | **PASS** |
+| **三大硬性合规门禁 (`GATE-01`~`03`)** | • `GATE-01`：`old/mymemos` 与 `old/chouchou` `git status --porcelain` 均为空<br>• `GATE-02`：`mokkinote/app.png` SHA-256 = `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A` 且 `web/public/icons/*` 11 枚衍生图标完整<br>• `GATE-03`：Git 状态零 `.db`/`.sqlite*`/`-wal`/`-shm`/`.key`/`.pem`/`key-manifest*.json`/`.env` 敏感文件泄漏 | 4 / 4 门禁测试全部 PASS | **PASS** |
+
+### 12.3 诚实分级声明与未验证外部环境边界（Final Honesty Statement）
+
+1. **已 100% 实测通过范围（`L1/L2` 级合成夹具与全栈集成）**：
+   - SQLCipher `4.4.2 community` 页级真加密、错密钥 Fail-Closed、同进程明文旧库只读打开、KEK/DEK 双路径与裸机 `RecoveryKey` 恢复、64 KiB 分块 AEAD 附件加密与 S9 故障注入恢复、首次管理员防并发抢注、TOTP 2FA 防并发重放与持久化限流、`mymemos` / `chouchou` `F1`~`F10` 共 10 套合成旧库夹具 `MIG-01`~`MIG-12` 全量迁移与回滚、多设备 `sync_seq` + `409 Conflict` 冲突保护、前后端全量自动化测试。
+2. **受当前宿主环境限制尚未执行的外部验证项（绝不虚报为已验证）**：
+   - **`L3` 级真实用户生产 `mymemos` 数据库副本演练**：由于当前工作区 `old/` 仅含源码与 SQL 迁移文件、未包含真实用户生产 `.db` 与 `assets/` 样本，待用户提供脱敏真实旧库副本后按第 3.3 节准入规程执行 `L3` 演练；
+   - **Docker 容器镜像构建与 Linux 容器内烟测**：当前 Windows 机器未安装 `docker` CLI / Docker Engine，`Dockerfile` 与 `docker-compose.yml` 已通过静态结构、权限与路径对齐校验，实际 `docker compose up --build` 容器烟测需在安装有 Docker Engine 的宿主机或 CI 环境中执行。
+
+- **QA 最终签核结论**：**APPROVED FOR RELEASE（MokkiNote v1.0.0 全仓质量门禁、安全红线 S1–S17、合成夹具迁移矩阵 F1–F10 与裸机灾难恢复演练 100% 验收通过）**。
+
+
 
 
