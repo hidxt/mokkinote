@@ -13,6 +13,7 @@ import (
 	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	mrypto "github.com/hidxt/mokkinote/internal/crypto"
+	"github.com/hidxt/mokkinote/internal/migration"
 	"github.com/hidxt/mokkinote/internal/mindmaps"
 	"github.com/hidxt/mokkinote/internal/notes"
 	msync "github.com/hidxt/mokkinote/internal/sync"
@@ -134,8 +135,18 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusGone, "BOOTSTRAP_LOCKED", "Instance is already initialized.", nil)
 	case errors.Is(err, msync.ErrSyncCursorExpired):
 		writeError(w, r, http.StatusGone, "SYNC_CURSOR_EXPIRED", err.Error(), nil)
-	case errors.Is(err, attachments.ErrOperationInProgress):
+	case errors.Is(err, attachments.ErrOperationInProgress), errors.Is(err, migration.ErrOperationInProgress):
 		writeError(w, r, http.StatusConflict, "OPERATION_IN_PROGRESS", err.Error(), nil)
+	case errors.Is(err, migration.ErrWALAcknowledgement), errors.Is(err, migration.ErrInvalidState):
+		writeError(w, r, http.StatusPreconditionFailed, "PRECONDITION_FAILED", err.Error(), nil)
+	case errors.Is(err, migration.ErrNotFound):
+		writeError(w, r, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, migration.ErrForbidden):
+		writeError(w, r, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
+	case errors.Is(err, migration.ErrInvalidRequest), errors.Is(err, migration.ErrChunkChecksum), errors.Is(err, migration.ErrIncompleteUpload), errors.Is(err, migration.ErrSourceChanged):
+		writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error(), nil)
+	case errors.Is(err, migration.ErrInvalidSQLiteFile), errors.Is(err, migration.ErrCorruptSQLite), errors.Is(err, migration.ErrUnsupportedSchema), errors.Is(err, migration.ErrUnsafePath):
+		writeError(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error(), nil)
 	case errors.Is(err, attachments.ErrStorageMigrating):
 		writeError(w, r, http.StatusServiceUnavailable, "STORAGE_MIGRATING", err.Error(), nil)
 	case errors.Is(err, msync.ErrIdempotencyConflict), errors.Is(err, auth.ErrAlreadyExists):

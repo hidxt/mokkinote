@@ -1,5 +1,6 @@
 import {
   Archive,
+  DatabaseBackup,
   FileText,
   GitBranch,
   Globe,
@@ -137,15 +138,18 @@ export function AppShell() {
 
   const navItems = [
     { to: "/", label: t("nav.notes"), icon: FileText, end: true },
-    { to: "/mindmap", label: t("nav.mindmap"), icon: GitBranch, end: false },
+    { to: "/mindmaps", label: t("nav.mindmap"), icon: GitBranch, end: false },
     { to: "/attachments", label: t("nav.attachments"), icon: Paperclip, end: false },
     { to: "/archived", label: t("nav.archived"), icon: Archive, end: false },
+    ...(user?.role === "ADMIN"
+      ? [{ to: "/migration", label: t("nav.migration"), icon: DatabaseBackup, end: false }]
+      : []),
     { to: "/settings", label: t("nav.settings"), icon: Settings, end: false },
   ];
 
   const mobileTabs = [
     { to: "/", label: t("nav.notes"), icon: FileText, end: true },
-    { to: "/mindmap", label: t("nav.mindmap"), icon: GitBranch, end: false },
+    { to: "/mindmaps", label: t("nav.mindmap"), icon: GitBranch, end: false },
     { to: "/attachments", label: t("nav.attachments"), icon: Paperclip, end: false },
     { to: "/settings", label: t("nav.settings"), icon: Settings, end: false },
   ];

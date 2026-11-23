@@ -9,6 +9,7 @@ declare module "d3-flextree" {
     parent: FlexNode<T> | null;
     depth: number;
     descendants(): Array<FlexNode<T>>;
+    each(callback: (node: FlexNode<T>) => void): this;
     links(): Array<{ source: FlexNode<T>; target: FlexNode<T> }>;
   }
 

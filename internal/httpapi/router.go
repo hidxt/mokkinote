@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	"github.com/hidxt/mokkinote/internal/config"
+	"github.com/hidxt/mokkinote/internal/migration"
 	"github.com/hidxt/mokkinote/internal/mindmaps"
 	"github.com/hidxt/mokkinote/internal/notes"
 	msync "github.com/hidxt/mokkinote/internal/sync"
@@ -26,20 +28,25 @@ type Services struct {
 	Notes       *notes.Service
 	Attachments *attachments.Service
 	Mindmaps    *mindmaps.Service
+	Migration   *migration.Service
 	StaticDir   string
 }
 
 // Server wires MokkiNote's HTTP router and handlers.
 type Server struct {
-	cfg       *config.Config
-	authSvc   *auth.Service
-	syncSvc   *msync.Service
-	notesSvc  *notes.Service
-	attSvc    *attachments.Service
-	mmSvc     *mindmaps.Service
-	staticDir string
-	logger    *slog.Logger
-	router    chi.Router
+	cfg          *config.Config
+	authSvc      *auth.Service
+	syncSvc      *msync.Service
+	notesSvc     *notes.Service
+	attSvc       *attachments.Service
+	mmSvc        *mindmaps.Service
+	migSvc       *migration.Service
+	migMu        sync.Mutex
+	migLocalOpts map[string]migration.LocalOptions
+	migUploads   map[string]migUploadSession
+	staticDir    string
+	logger       *slog.Logger
+	router       chi.Router
 }
 
 // NewServer constructs the M1 HTTP API server (preserved for backward compatibility).
@@ -47,17 +54,20 @@ func NewServer(cfg *config.Config, authSvc *auth.Service, logger *slog.Logger) *
 	return NewServerWithServices(cfg, authSvc, Services{}, logger)
 }
 
-// NewServerWithServices constructs the full HTTP API server with M1 + M2 domain services.
+// NewServerWithServices constructs the full HTTP API server with M1 + M2 + M3 domain services.
 func NewServerWithServices(cfg *config.Config, authSvc *auth.Service, svcs Services, logger *slog.Logger) *Server {
 	s := &Server{
-		cfg:       cfg,
-		authSvc:   authSvc,
-		syncSvc:   svcs.Sync,
-		notesSvc:  svcs.Notes,
-		attSvc:    svcs.Attachments,
-		mmSvc:     svcs.Mindmaps,
-		staticDir: strings.TrimSpace(svcs.StaticDir),
-		logger:    logger,
+		cfg:          cfg,
+		authSvc:      authSvc,
+		syncSvc:      svcs.Sync,
+		notesSvc:     svcs.Notes,
+		attSvc:       svcs.Attachments,
+		mmSvc:        svcs.Mindmaps,
+		migSvc:       svcs.Migration,
+		migLocalOpts: make(map[string]migration.LocalOptions),
+		migUploads:   make(map[string]migUploadSession),
+		staticDir:    strings.TrimSpace(svcs.StaticDir),
+		logger:       logger,
 	}
 	s.router = s.buildRouter()
 	return s
@@ -206,6 +216,30 @@ func (s *Server) buildRouter() chi.Router {
 					r.Get("/admin/storage/encryption/jobs/{jobId}/events", s.handleStreamAdminStorageEncryptionJobEvents)
 					r.With(RequireJWTOnly).Post("/admin/storage/encryption/toggle", s.handleToggleAdminStorageEncryption)
 					r.With(RequireJWTOnly).Post("/admin/storage/encryption/jobs/{jobId}/retry", s.handleRetryAdminStorageEncryptionJob)
+				}
+
+				// M3 Legacy Migration endpoints: strictly ADMIN + JWT-only (PAT rejected with 403)
+				if s.migSvc != nil {
+					r.Group(func(r chi.Router) {
+						r.Use(RequireJWTOnly)
+
+						r.Get("/admin/migrations/jobs", s.handleListMigrationJobs)
+						r.Post("/admin/migrations/jobs", s.handleCreateMigrationJob)
+						r.Get("/admin/migrations/jobs/{jobId}", s.handleGetMigrationJob)
+						r.Delete("/admin/migrations/jobs/{jobId}", s.handleCleanupMigrationStaging)
+						r.Post("/admin/migrations/jobs/{jobId}/source-path", s.handleMigrationSourcePath)
+						r.Post("/admin/migrations/jobs/{jobId}/uploads", s.handleInitMigrationUpload)
+						r.Post("/admin/migrations/jobs/{jobId}/uploads/init", s.handleInitMigrationUpload)
+						r.Put("/admin/migrations/jobs/{jobId}/uploads/{uploadId}/parts/{partNumber}", s.handleUploadMigrationPart)
+						r.Post("/admin/migrations/jobs/{jobId}/uploads/{uploadId}/complete", s.handleCompleteMigrationUpload)
+						r.Put("/admin/migrations/jobs/{jobId}/chunks", s.handleUploadMigrationChunkDirect)
+						r.Post("/admin/migrations/jobs/{jobId}/preflight", s.handlePreflightMigrationJob)
+						r.Post("/admin/migrations/jobs/{jobId}/execute", s.handleExecuteMigrationJob)
+						r.Get("/admin/migrations/jobs/{jobId}/events", s.handleStreamMigrationJobEvents)
+						r.Get("/admin/migrations/jobs/{jobId}/report", s.handleGetMigrationReport)
+						r.Post("/admin/migrations/jobs/{jobId}/cancel", s.handleCancelMigrationJob)
+						r.Delete("/admin/migrations/jobs/{jobId}/staging", s.handleCleanupMigrationStaging)
+					})
 				}
 			})
 

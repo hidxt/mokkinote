@@ -93,5 +93,16 @@
   3. **确认知悉安全运维边界**：① 开启附件静态加密不回溯清理历史备份，SSD/CoW 下无法保证旧明文物理覆写擦除；② `rekey-db` 前的历史加密备份需保留对应版本密钥/恢复包；③ 完成 L3 真库只读副本演练前禁止对生产数据执行迁移。
   4. **真库采样状态**：用户当前暂不便提供 `.schema` 样本；严格遵循诚实原则，以 `F1`~`F10` 十大合成夹具推进研发与自动化验收，在取得真库样本完成 L3 演练前持续如实标注“合成通过 / 真库待验”。
 
+## DEC-012：用户授权 M3 后端与本地 Codex CLI (`gpt-6.2-sol` `high`) 受约束协同
+
+- **日期**：2026-11-23（Phase 4 M3 启动）
+- **审批人**：用户（书面授权）
+- **核验事实**：本地 `OpenAI Codex v0.171.0` 实测确认 `-m gpt-6.2-sol -c model_reasoning_effort="high"` 可用且生效（`model: gpt-6.2-sol`, `reasoning effort: high`）。
+- **严格约束边界**：
+  1. 仅允许用于协助 `@backend` 实现 `mokkinote/internal/migration/`（`mymemos` 只读迁移核心引擎），通过 `-s workspace-write -C mokkinote --ephemeral` 物理隔离在 `mokkinote/` 内；
+  2. 严禁触碰 `old/mymemos`、`old/chouchou`、`mokkinote/app.png`、`web/`、`tests/`、`docs/` 及其他已交付后端包；严禁执行 `git commit`/`git push` 或复制任何旧项目代码；
+  3. 全部产出必须由 `@backend` 审核、接入 `internal/httpapi/` 并由 `@qa`（`gemini-4-argon-high`）基于 `F1`~`F10` 夹具以 `-race` 独立验收。
+
+
 
 

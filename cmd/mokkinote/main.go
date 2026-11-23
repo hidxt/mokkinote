@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -20,6 +21,7 @@ import (
 	mrypto "github.com/hidxt/mokkinote/internal/crypto"
 	"github.com/hidxt/mokkinote/internal/db"
 	"github.com/hidxt/mokkinote/internal/httpapi"
+	"github.com/hidxt/mokkinote/internal/migration"
 	"github.com/hidxt/mokkinote/internal/mindmaps"
 	"github.com/hidxt/mokkinote/internal/notes"
 	msync "github.com/hidxt/mokkinote/internal/sync"
@@ -138,6 +140,14 @@ func runServe(args []string) error {
 	defer attSvc.WaitJobs()
 	mmSvc := mindmaps.NewService(store, syncSvc, auth.RealClock{})
 
+	// Initialize legacy migration service pointing directly at the attachments blobs root,
+	// and execute startup crash-recovery before opening HTTP traffic.
+	migSvc := migration.NewService(store, &unlocked, syncSvc.Hub(), cfg.DataDir, filepath.Join(cfg.DataDir, "attachments", "blobs"), nil)
+	if err := migSvc.Recover(ctx); err != nil {
+		return fmt.Errorf("recover interrupted migration jobs: %w", err)
+	}
+	defer migSvc.Wait()
+
 	staticDir := strings.TrimSpace(os.Getenv("MOKKINOTE_STATIC_DIR"))
 	if staticDir == "" {
 		if info, err := os.Stat("./web/dist"); err == nil && info.IsDir() {
@@ -150,6 +160,7 @@ func runServe(args []string) error {
 		Notes:       notesSvc,
 		Attachments: attSvc,
 		Mindmaps:    mmSvc,
+		Migration:   migSvc,
 		StaticDir:   staticDir,
 	}, logger)
 	httpSrv := &http.Server{

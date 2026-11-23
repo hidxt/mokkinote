@@ -418,4 +418,34 @@
 | `tests/m2_integration/m2_integration_test.go` | `TestM2_MultiDeviceSync_ConflictSnapshot_Tombstone_CursorExpired410_And_SSETenantIsolation` | ① `sync_seq` 增量拉取；<br>② 双设备并发编辑 `409 REVISION_CONFLICT` 返回 `serverRevision=2` + `serverSnapshot` (`TC-SYNC-02`)；<br>③ 软删除墓碑 (`op="delete"`) 同步；<br>④ `PruneBefore` 游标过期返回 `410 SYNC_CURSOR_EXPIRED` (`TC-SYNC-05`)；<br>⑤ 多用户 SSE Hub 与 `/api/v1/sync/changes` 严格租户隔离 (`SEC-11`) | `0.79s` | **PASS** |
 | `tests/gate00/compliance_test.go` | `TestGate03_ZeroSensitiveFilesTrackedOrUnignored` (含 `.env.example` 模板白名单放行) | `GATE-00` ~ `GATE-03` 全量复核 (`4/4 PASS`) | `5.07s` | **PASS** |
 
+---
+
+## 11. Phase 4 里程碑 M3 QA 独立迁移专项验收报告（`T4-M3-QA`：`MIG-01` ~ `MIG-12` × `F1` ~ `F10`）
+
+- **执行日期**：2026-11-23
+- **诚实分级声明**：本阶段在 `t.TempDir()` 隔离目录内对 **`F1` ~ `F10` 全部 10 套合成旧库夹具** 完成了 `L1/L2` 级 100% 自动化实测并通过（`Exit Code 0`）；由于仓库 `old/` 中未提供真实生产 `.db`/`.sqlite` 样本，**`L3` 级真实用户生产库副本演练仍保持“待用户提供脱敏真库样本后执行”的诚实声明**。
+- **复现命令**：
+  ```powershell
+  $env:PATH = "C:\Users\auzasr\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+  $env:CGO_ENABLED = "1"
+  $env:CGO_CFLAGS = "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1"
+  Set-Location "mokkinote"
+  go test -tags "sqlite_fts5" -race -count=1 -v ./tests/m3_migration ./tests/gate00
+  ```
+
+### 11.1 `MIG-01` ~ `MIG-12` × `F1` ~ `F10` 实测矩阵与结果
+
+| 迁移用例编号 | 对应测试函数 (`tests/m3_migration/m3_migration_test.go`) | 覆盖夹具 | 核心实测断言与结果 | 耗时 (`-race -count=1`) | 状态 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`MIG-01` & `MIG-10` & `MIG-11` & `MIG-12`** | `TestMIG01_F1_V0281Full_And_MIG10_MIG11_MIG12_EndToEnd_Security_Sync_And_Report` | `F1-v0281-full` | ① **无损迁移 (`MIG-01`)**：20 条顶层笔记与 5 条评论严格分离（评论不污染主笔记列表）、双向引用、标签、表情反应、防窥样式、4 类附件（`DATABASE`/`LOCAL`/`S3` 脱敏/`EXTERNAL` + Live Photo）100% 映射且字节 SHA-256 一致；<br>② **凭据与分享安全 (`MIG-10`)**：旧 `REFRESH_TOKENS`/`PAT`/`BASIC.secretKey`/`password_hash`/`TWO_FACTOR`/AI·S3·SMTP 密钥与 `additionalScript` 100% 剥离，管理员凭据不被覆盖，旧 `memo_share` 默认禁用 (`enabled=0`)，并实测 `create_locked_users` 模式创建锁定态普通用户；<br>③ **迁移后 E2E 闭环 (`MIG-11`)**：通过 HTTP API 实测列表阅读、FTS5 搜索 (`?q=mymemos`)、Markdown 二次编辑、新建思维导图关联旧笔记、附件下载、**开启 S9 附件静态加密后继续无损下载**、以及多设备 `/api/v1/sync/changes` 增量拉取；<br>④ **对账报告与脱敏审计 (`MIG-12`)**：全部实体 `SourceCount == Imported + Skipped + Quarantined + SkippedByPolicy` 恒等式闭合，JSON 与 Markdown 报告全文正则扫描 **0 处泄露** bcrypt 哈希、S3/AI 密钥、PAT 或 TOTP 种子 | `3.28s` | **PASS** |
+| **`MIG-02`** | `TestMIG02_MultiVersion_F2_F3_F4_And_F5_Chouchou26Tables` | `F2` (`0.27.5`)<br>`F3` (`0.26.2`)<br>`F4` (`0.25.0`)<br>`F5` (`chouchou 0.28.5`) | 多版本列级自省全部无报错完成；`F4` 旧 `resource` 表迁入 `attachments` 且 `memo_organizer.pinned=1` 迁入 `notes.pinned=1`；`F5` (`chouchou 0.28.5` 26 表) 准确识别为 `chouchou`，15 张扩展表无损归档至 `legacy_import_extensions`，且 `theme_image` 与未确认 `niannian_session_id` 附件按策略归档 (`Breakdown[archivedByPolicy]=2`) 绝不混入普通笔记附件 (`activeF5Attachments=1`) | `3.64s` | **PASS** |
+| **`MIG-03`** | `TestMIG03_F6_Empty_ZeroByte_NotSQLite_And_LargePayload` | `F6` (4 子集) | 0 字节文件与非 SQLite 文件在预检阶段准确阻断并返回 `ErrInvalidSQLiteFile` (`INVALID_SQLITE_FILE`)；空表库正常 0 导入完成；超长 Markdown 笔记库正常导入完成 | `3.53s` | **PASS** |
+| **`MIG-04`** | `TestMIG04_F7_MissingAssets_And_LegacyPathNormalization` | `F7-missing-assets` | 缺失本地附件不中断迁移，标记为 `blob_status='missing_blob'` 并记入报告告警；Windows 反斜杠路径与历史 `/var/opt/memos/data/assets/...`、`D:\MemosData\assets\...` 绝对路径安全回退匹配成功 (`ready >= 4`)，越界 `../outside_secret.txt` 严格阻断 | `1.10s` | **PASS** |
+| **`MIG-05`** | `TestMIG05_F8_DirtyOrphans_MalformedJSON_And_CorruptedBTree` | `F8` (2 子集) | 物理 B-tree 页损坏库在预检阶段阻断 (`ErrCorruptSQLite`)；逻辑脏数据（孤儿 `memo_relation`、孤儿附件、坏 JSON `payload`、正文 NUL 字节）零崩溃完成迁移，迁移后目标 SQLCipher 库 `PRAGMA integrity_check=ok` 且 `PRAGMA foreign_key_check` 为 0 行 | `0.98s` | **PASS** |
+| **`MIG-06`** | `TestMIG06_F9_UnknownColumns_Tables_Triggers_And_JSONKeys` | `F9-custom-extended` | 未知自定义列 (`memo.custom_mood_score`、`user.custom_ldap_dn`)、未知自定义表 (`custom_plugin_kv`) 与未知 JSON 键 (`ai_embedding_vec`) 100% 无损归档至 `legacy_import_extensions` 并在报告 `ExtensionsArchived` 完整呈现 | `0.83s` | **PASS** |
+| **`MIG-07`** | `TestMIG07_F10_UncheckpointedWALTriplet_ReadOnlyInvariance_And_MissingWALWarning` | `F10` (2 子集) | ① 缺失 `-wal` 变体：预检准确检测文件头偏移 18–19 WAL 标志 (`0x02`) 并发出 `WalMissingWarning=true` (`WAL_SIDECAR_MISSING_WARNING`)，未确认时阻断执行 (`ErrWALAcknowledgement`)，确认后放行；<br>② 完整未 checkpoint 三件套：仅存在于 `.db-wal` 中的 5 条最新笔记 100% 导入，且迁移前后源 `.db`/`.db-wal`/`.db-shm` 三文件 **SHA-256 100% 字节级不变** | `2.19s` | **PASS** |
+| **`MIG-08`** | `TestMIG08_IdempotentReimport_And_TargetModificationProtection` | `F2-v0275-legacy` | 同一旧库连续导入两次：第二次 0 新增 (`SkippedIdempotentCount == SourceCount`)；首次导入后在 MokkiNote 内二次编辑过的笔记在重导时被识别为 `ModifiedInTargetCount >= 1`，**本地修改内容 100% 保留绝不被旧库覆写** | `1.20s` | **PASS** |
+| **`MIG-09`** | `TestMIG09_FaultInjectionRollback_StagingCleanup_And_EncryptionJobMutex` | `F1-v0281-full` | 通过 `FaultHook` 在 `StageAfterFilePublish`（DB 写入与附件发布后、事务提交前）注入崩溃故障：验证事务原子回滚至 `StatusRolledBack`（目标库 `notes=0`、`attachments=0`）并清理临时发布文件；清除故障后重试 100% 成功；同时验证 `attachment_encryption_jobs(running)` 期间触发迁移执行返回 `409 OPERATION_IN_PROGRESS` | `2.57s` | **PASS** |
+
+
 

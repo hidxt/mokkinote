@@ -6,8 +6,16 @@ export interface MindmapNodeStyle {
   fill?: string;
   stroke?: string;
   textColor?: string;
-  shape?: "rounded" | "pill" | "underline" | "rectangle";
+  shape?: "rounded" | "pill" | "underline" | "rect";
   icon?: string;
+}
+
+export interface MindmapLinkedNoteItem {
+  nodeId: string;
+  noteId: string;
+  title: string;
+  status: "active" | "archived" | "deleted";
+  updatedAt?: string | null;
 }
 
 export interface MindmapNode {
@@ -147,6 +155,18 @@ export const mindmapsApi = {
     apiRequest<void>(`/api/v1/mindmaps/${encodeURIComponent(mindmapId)}${permanent ? "?permanent=true" : ""}`, {
       method: "DELETE",
       ifMatch: expectedRevision,
+    }),
+
+  restore: (mindmapId: string) =>
+    apiRequest<MindmapDocument>(`/api/v1/mindmaps/${encodeURIComponent(mindmapId)}/restore`, {
+      method: "POST",
+      body: {},
+    }),
+
+  getLinks: (mindmapId: string, signal?: AbortSignal) =>
+    apiRequest<{ items: MindmapLinkedNoteItem[] }>(`/api/v1/mindmaps/${encodeURIComponent(mindmapId)}/links`, {
+      method: "GET",
+      signal,
     }),
 
   exportDoc: (mindmapId: string, format: "json" | "markdown" | "svg" | "png") =>

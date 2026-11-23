@@ -639,6 +639,23 @@
   border-color: color-mix(in oklch, var(--primary) 35%, transparent);
 }
 
+.mokki-mindmap-node:focus-visible,
+.mokki-mindmap-outline-item:focus-visible,
+.mokki-mindmap-toolbar button:focus-visible,
+.mokki-mindmap-toolbar select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .mokki-mindmap-toolbar button,
+  .mokki-mindmap-collapse-badge,
+  .mokki-mindmap-link-badge {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
 /* ============================================================================
  * 5. Multi-Device 409 Conflict Diff Comparison (.mokki-diff-*)
  * ============================================================================ */

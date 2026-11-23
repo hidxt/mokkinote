@@ -9,11 +9,12 @@ import { SyncEngine } from "@/lib/syncEngine";
 import { AttachmentsPage } from "@/pages/AttachmentsPage";
 import { BootstrapPage } from "@/pages/BootstrapPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { MigrationWizardPage } from "@/pages/MigrationWizardPage";
+import { MindmapsPage } from "@/pages/MindmapsPage";
 import { NoteDetailPage } from "@/pages/NoteDetailPage";
 import { NotesPage } from "@/pages/NotesPage";
 import { PublicSharePage } from "@/pages/PublicSharePage";
 import { SettingsPage } from "@/pages/SettingsPage";
-import { WorkspacePlaceholderPage } from "@/pages/WorkspacePlaceholderPage";
 import { registerQueryCacheClearHook, useAuthStore } from "@/stores/authStore";
 import { useConflictStore } from "@/stores/conflictStore";
 import { useThemeStore } from "@/stores/themeStore";
@@ -148,8 +149,11 @@ function AppBootstrapShell() {
             <Route index element={<NotesPage mode="active" />} />
             <Route path="/archived" element={<NotesPage mode="archived" />} />
             <Route path="/notes/:id" element={<NoteDetailPage />} />
-            <Route path="/mindmap" element={<WorkspacePlaceholderPage titleKey="nav.mindmap" />} />
+            <Route path="/mindmap" element={<Navigate to="/mindmaps" replace />} />
+            <Route path="/mindmaps" element={<MindmapsPage />} />
+            <Route path="/mindmaps/:mindmapId" element={<MindmapsPage />} />
             <Route path="/attachments" element={<AttachmentsPage />} />
+            <Route path="/migration" element={<MigrationWizardPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Route>
