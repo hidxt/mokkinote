@@ -372,3 +372,59 @@ MokkiNote 定位为**独立设计、全项目仅 SQLite + SQLCipher、支持统�
 
 - **结论**：**通过 Phase 5-6 独立架构、多端扩展性与部署基线签核（Approved；容器构建烟测待 Linux/CI Docker Engine 环境补执行）**。
 - MokkiNote 核心数据库模型、密码学信封、SQLCipher 4 页级加密、分块 AEAD、Server-First 多设备同步、统一 `/api/v1` REST + SSE 契约、5 步无损只读迁移设计及自托管容器卷映射基线已全部对齐并符合 `ARCHITECTURE.md`、`DATABASE_SPEC.md`、`API_SPEC.md` 与 `SECURITY.md`。
+
+
+---
+
+## 9. MokkiNote v1.1.0「念念」架构、SSRF `netguard` 与 `KEK_attach` 加密规范（2026-11-24）
+
+### 9.1 独立数据库扩展（`0002_niannian.sql`）
+
+严格独立于 `old/chouchou`（严禁复制旧库表结构或旧 `HKDF(BASIC.secretKey)` 密钥派生），在 [0002_niannian.sql](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/internal/db/migrations/0002_niannian.sql) 新增 **5 张规范化表**（与 `0001_init.sql` 合并共 **35 张表**），全部采用 UUID `TEXT` 主键、UTC Unix 毫秒 `*_ms`、`snake_case` 列名与 `PRAGMA foreign_keys = ON`：
+
+1. **`ai_providers`**：BYOK 多模态 AI 供应商配置（`provider_type` 限定 `'openai_compatible'|'anthropic'|'gemini'`、`base_url`、`api_key_nonce`、`api_key_ciphertext`、`api_key_version`、`api_key_hint`、`chat_model`、`vision_model`、`stt_model`、`enabled`、`is_default`、`created_by`），并由局部唯一索引 `idx_ai_providers_single_default` 保证全库至多 1 个默认供应商。
+2. **`niannian_settings`**：每用户独立设置（`user_id` PK FK `users(id) ON DELETE CASCADE`、`companion_name` 默认 `'小念'`、`persona_prompt`、`auto_extract_memories`、`particle_density` `'low'|'medium'|'high'`）。
+3. **`niannian_moments`**：照片/对话时刻主表（`owner_id`、`attachment_id` FK `attachments(id) ON DELETE SET NULL`、`moment_date` `YYYY-MM-DD`、`status` `'chatting'|'diary_ready'|'saved'`、`diary_title`/`diary_content`/`diary_revision`、`saved_note_id` FK `notes(id) ON DELETE SET NULL`、`save_idempotency_key` `UNIQUE`、`revision` 乐观锁、`deleted_at_ms` 软删除）。
+4. **`niannian_messages`**：时刻内对话流（`moment_id` FK `CASCADE`、`owner_id` FK `CASCADE`、`seq >= 1`、`role` `'user'|'assistant'`、`input_mode` `'text'|'voice'|'photo_greeting'`、`client_message_id`，显式约束 `UNIQUE(moment_id, seq)` 与 `UNIQUE(owner_id, moment_id, client_message_id)`）。
+5. **`niannian_memories`**：«小念记得» 可溯源长期记忆（`owner_id` FK `CASCADE`、`content`、`source_type` `'auto_extracted'|'user_manual'`、`source_moment_id` FK `niannian_moments(id) ON DELETE SET NULL`、`source_quote`、`deleted_at_ms`）。
+
+- **本地迁移脚本实测验证**：使用 Python 3.15.2 内置 `sqlite3`（3.53.4）在 `:memory:` 库开启 `PRAGMA foreign_keys = ON`，依次在独立 `BEGIN IMMEDIATE ... COMMIT` 事务内执行 `0001_init.sql` 与 `0002_niannian.sql`，实测 `total_tables=35`，演练 `ai_providers` 单默认约束、`niannian_moments` 空/非空幂等键、`niannian_messages` 多条 `NULL client_message_id`、`ON DELETE SET NULL` 与 `ON DELETE CASCADE` 后，`PRAGMA foreign_key_check = []`、`PRAGMA integrity_check = [('ok',)]`（`ALL_0002_CHECKS_PASSED`）。
+
+---
+
+### 9.2 SSRF `netguard` 强制安全规范（DEC-014 N1）
+
+针对管理员配置的 BYOK 外部 `baseUrl`（覆盖保存校验、`/api/v1/admin/ai/providers/{providerId}/test`、对话/看图、日记生成与 Whisper `/transcribe` 全链路）：
+
+1. **拨号层强制拦截（防 DNS Rebinding）**：禁止仅在保存时做一次 `net.LookupIP` 了事。所有外发 HTTP 请求必须通过定制 `net.Dialer.Control`（或 `http.Transport.DialContext` 先解析后校验并直接拨号该已验真 IP），在 TCP 连接建立前校验目标 IP：
+   - 严格拦截回环地址（`127.0.0.0/8`、`::1/128`）、RFC 1918 私网（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`）、ULA 私网（`fc00::/7`）、链路本地与云元数据端点（`169.254.0.0/16`、`fe80::/10`）、未指定地址（`0.0.0.0/8`、`::/128`）、多播地址与非单播 IP（含 IPv4-mapped IPv6 解包后校验 `addr.Unmap()`）。
+   - 若未来需要支持自托管本机 Ollama 等受控场景，必须通过管理员显式环境开关（如 `MOKKINOTE_AI_ALLOW_LOCALHOST`）放行环回地址，且**任何情况下均永久阻断 `169.254.169.254` 等云元数据段**。
+2. **协议与重定向限制**：仅允许 `https://`（显式本地开发开关外拒绝明文 `http://`）；`http.Client.CheckRedirect` 必须直接拒绝 `3xx` 跨源跳转（返回 `SSRF_BLOCKED`），防止开放重定向绕过。
+3. **无配置零外发**：当全库无 `enabled = 1` 供应商时，绝不发起任何外网 DNS 查询或 HTTP 请求。
+
+---
+
+### 9.3 `KEK_attach` 静态加密 API Key 的 AAD 规范（DEC-014 N1）
+
+1. **密钥派生**：复用独立信封体系中的 `UnlockedKeys.KEKAttach`（跨 `rekey-db` / `rewrap-kek` / `recover` 保持稳定，不因数据库页密钥轮换失效），经 `HKDF-SHA256` 派生专用子密钥：
+   - `info = "mokkinote:ai-provider-key:v1"`（与 `totp-v1`、`att-key:v1` 域完全隔离）。
+2. **AES-256-GCM 封装与严格 AAD**：
+   - 每次创建或更新 `apiKey` 生成全新随机 12 字节 `api_key_nonce`；
+   - **强制 AAD 绑定**：`AAD = "mokkinote:ai-provider:v1|" + provider_id + "|" + strconv.Itoa(api_key_version)`，阻断跨行密文替换或版本号篡改；
+   - 仅在内存中按需解封并在使用后立即 `clear()`，HTTP 响应与日志永不出现完整密钥（仅返回掩码 `apiKeyHint`）。
+
+---
+
+### 9.4 OpenAPI 3.1.0 契约扩展（`openapi.yaml` v1.1.0）
+
+已在 [openapi.yaml](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/docs/openapi.yaml) 新增 12 条路径（`paths_count=90`、`operations_count=122`、`schemas_count=185`、`refs_verified=210`，Python 结构校验 `OPENAPI_V110_CHECKS_PASSED`）：
+- **管理员 AI 供应商（JWT-only + `ADMIN`）**：`GET/POST /api/v1/admin/ai/providers`、`PATCH/DELETE /api/v1/admin/ai/providers/{providerId}`、`POST /api/v1/admin/ai/providers/{providerId}/test`；
+- **念念工作区（严格 `owner_id == currentUser` + `Cache-Control: private, no-store`）**：
+  - `GET/PATCH /api/v1/niannian/settings`（附只读 `aiConfigured`、`sttConfigured`）
+  - `GET/POST /api/v1/niannian/moments`（支持 `?view=recent|calendar&date=YYYY-MM-DD` 与带照片首句主动搭话）
+  - `GET/PATCH/DELETE /api/v1/niannian/moments/{momentId}`
+  - `POST /api/v1/niannian/moments/{momentId}/chat`（SSE `text/event-stream` 输出回复与增量记忆提取）
+  - `POST /api/v1/niannian/moments/{momentId}/diary:generate`（SSE 或 JSON 生成第一人称日记）
+  - `POST /api/v1/niannian/moments/{momentId}/diary:save-note`（单事务 `BEGIN IMMEDIATE` + `Idempotency-Key` 幂等写入 `notes` / `note_attachments` / `sync_change_log` 并回填 `saved_note_id`）
+  - `POST /api/v1/niannian/transcribe`（代理 Whisper 兼容端；未配置时固定返回 `503 STT_NOT_CONFIGURED`，前端无缝回退 Web Speech API）
+  - `GET/POST /api/v1/niannian/memories`、`DELETE /api/v1/niannian/memories/{memoryId}`（含 `sourceMomentId` / `sourceMomentTitle` / `sourceQuote` 溯源）。

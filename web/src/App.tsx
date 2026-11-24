@@ -11,6 +11,7 @@ import { BootstrapPage } from "@/pages/BootstrapPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MigrationWizardPage } from "@/pages/MigrationWizardPage";
 import { MindmapsPage } from "@/pages/MindmapsPage";
+import { NiannianPage } from "@/pages/NiannianPage";
 import { NoteDetailPage } from "@/pages/NoteDetailPage";
 import { NotesPage } from "@/pages/NotesPage";
 import { PublicSharePage } from "@/pages/PublicSharePage";
@@ -145,6 +146,8 @@ function AppBootstrapShell() {
           <Route path="/auth/signin" element={<LoginPage />} />
         </Route>
         <Route element={<RequireAuth />}>
+          <Route path="/niannian" element={<NiannianPage />} />
+          <Route path="/niannian/:momentId" element={<NiannianPage />} />
           <Route element={<AppShell />}>
             <Route index element={<NotesPage mode="active" />} />
             <Route path="/archived" element={<NotesPage mode="archived" />} />

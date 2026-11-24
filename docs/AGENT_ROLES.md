@@ -13,7 +13,7 @@
 | 技术架构师 | `architect` | `gemini-4-hydrogen-high` | 独立技术选型、系统架构、SQLite + SQLCipher 数据模型、统一版本化 API 规范、多设备同步协议、迁移架构与安全方案 | Phase 1 ~ Phase 6 |
 | 前端工程师 | `frontend` | `gemini-4-neon-high` | Web 前端实现、统一设计系统落地、Markdown 编辑器、传统层级思维导图、Web 数据迁移向导、性能优化 | Phase 1 ~ Phase 6 |
 | 后端工程师 | `backend` | `gemini-4-neon-high` | 后端 API 实现、首次管理员初始化与 TOTP 2FA、SQLite + SQLCipher 访问层、mymemos 完整兼容与迁移引擎、附件管理与可选加密、多设备同步与安全实现 | Phase 1 ~ Phase 6 |
-| 测试工程师 | `qa` | `gemini-4-argon-high`（默认） | 测试策略、功能覆盖矩阵、mymemos 迁移测试矩阵、自动化测试、多设备同步与冲突验证、安全测试与阶段验收 | Phase 1 ~ Phase 6 |
+| 测试工程师 | `qa` | `gemini-4-carbon-high`（用户于 DEC-014 更新限定） | 测试策略、功能覆盖矩阵、mymemos 迁移测试矩阵、自动化测试、多设备同步与冲突验证、安全测试、念念验收与阶段签核 | Phase 1 ~ Phase 6 & v1.1.0 |
 | 初期规划顾问（临时） | `planner-advisor` | `claude-opus-5-5-medium` | 仅限初期规划阶段：总规划、产品需求框架、安全约束、文档体系、交付规范与验收标准审查 | 仅限 Phase 0 ~ Phase 2 初期规划；完成后立即终止协作 |
 
 ## 2. 测试工程师模型回退规则

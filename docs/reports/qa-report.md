@@ -568,6 +568,57 @@
 
 - **QA 最终签核结论（含真实二进制演练）**：**APPROVED FOR RELEASE（MokkiNote v1.0.0 全仓基线 + 真实 `old/mymemos 0.28.1` 二进制端到端迁移演练 + `GATE-00`~`03` 全部实测验收通过）**。
 
+---
+
+## 14. MokkiNote v1.1.0「念念」独立安全与全仓回归验收报告（`T-NN-QA`）
+
+- **执行日期**：2026-11-24
+- **版本基线**：`MokkiNote 1.1.0`（`internal/config/config.go` `AppVersion = "1.1.0"`，SQLite 3 + SQLCipher `4.4.2 community`，MinGW-w64 GCC `16.2.0` `CGO_ENABLED=1`）
+- **新增独立验收测试套件**：`mokkinote/tests/v11_niannian/v11_niannian_test.go`（6 大安全、隐私与全生命周期集成测试函数）
+- **复现命令**：
+  ```powershell
+  Set-Location "mokkinote"
+  $env:PATH = "C:\Users\auzasr\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+  $env:CGO_ENABLED = "1"
+  $env:CGO_CFLAGS = "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1"
+  go vet -tags "sqlite_fts5" ./...
+  go test -tags "sqlite_fts5" -race -count=1 -v ./tests/v11_niannian
+  go test -tags "sqlite_fts5" -race -count=1 ./...
+  npm --prefix web run typecheck
+  npm --prefix web run test
+  npm --prefix web run build
+  ```
+
+### 14.1 v1.1.0「念念」独立安全、隐私与功能验收明细（`./tests/v11_niannian`）
+
+独立运行 `go test -tags "sqlite_fts5" -race -count=1 -v ./tests/v11_niannian`（`task-945`，耗时 `9.049s`；全仓并发执行 `task-959` 耗时 `13.583s`）**6 / 6 全部 PASS（零数据竞争）**：
+
+| 用例函数 | 覆盖需求与安全红线 | 实测耗时 (`task-945`) | 关键实测断言与结果 | 状态 |
+| :--- | :--- | ---: | :--- | :--- |
+| `TestV11_RBAC_And_PAT_Isolation_On_AdminAIProviders` | RBAC 与 `RequireJWTOnly` PAT 拦截 | `0.85s` | 覆盖全部 5 条 `/api/v1/admin/ai/providers*`（`GET`、`POST`、`PATCH /{id}`、`POST /{id}/test`、`DELETE /{id}`）：未认证返回 `401`；普通用户 JWT、普通用户 PAT 及**管理员全权限 PAT（`scopes=["*"]`）**一律返回 `403 FORBIDDEN`。 | **PASS** |
+| `TestV11_Production_SSRF_Netguard_ZeroOutbound` | 生产模式 SSRF `netguard`（`allowLoopbackForTest=false`）双层纵深防御 | `0.86s` | 对 `http://127.0.0.1:8080`、`https://169.254.169.254`、`https://10.0.0.1`、`https://[::1]`、本地金丝雀端口、`http://localhost:11434/v1` 及明文 `http://api.openai.com/v1` 执行创建（`POST`）、修改（`PATCH`）与**直接篡改 DB `base_url` 后的 `/test` 拨号探测**，一律返回 `400 SSRF_BLOCKED`，本地金丝雀命中计数严格为 `0`。 | **PASS** |
+| `TestV11_APIKey_Encryption_AAD_Tamper_FailClosed_And_ZeroLeak` | BYOK AI API Key 静态双重加密、AAD 防篡改与流式脱敏 | `0.90s` | 1) 直查 SQLCipher `ai_providers` 确认 12B Nonce + AES-256-GCM 密文存储且原库 `.db` 字节零明文泄露；HTTP `POST/GET/PATCH` 仅回显 `apiKeyHint`（`sk-...8899`）。<br>2) **跨分块流式脱敏**：模拟上游将明文 Key 拆成两帧 SSE `delta` 回显，`streamRedactor` 成功拦截并替换为 `[redacted]`。<br>3) **AAD Fail-Closed**：直接将 `api_key_version` 从 `1` 篡改为 `2` 后，`/test` 与 `/chat` 均在解密阶段立即失败（`502 AI_UPSTREAM_ERROR`），上游请求命中数为 `0`。 | **PASS** |
+| `TestV11_Strict_PerUser_Privacy_Against_Other_Admins_And_CacheControl` | 严格每用户私有隔离（含防其他管理员越权）与 `no-store` 响应头 | `1.14s` | 创建 `admin1`（`ADMIN`）、**第二管理员 `admin2`（`ADMIN`）** 与普通用户 `alice`（`USER`）：`admin1` 与 `admin2` 访问 `alice` 的 `moments`（含详情/更新/对话/生成日记/存笔记/软硬删除）、`memories`（列表/删除）及跨用户伪造 `attachmentId`/`sourceMomentId` 全部被拦截（`404 NOT_FOUND` 或空集）；全量成功与错误响应均携带 `Cache-Control: private, no-store`。 | **PASS** |
+| `TestV11_PhotoGreeting_Plaintext_And_S9_ChunkedAEAD_Encrypted_Attachments` | 多模态照片主动搭话（明文多块附件 + S9 64KiB 分块 AEAD 加密附件透明解密） | `1.45s` | 1) 默认明文模式下上传 `>128 KiB` 多分块 PNG 并触发 `photo_greeting`，校验视觉模型收到的解码图片 `SHA-256` 与 EXIF 清洗后 `PlainSHA256` 一致；<br>2) 开启 S9 附件静态加密（确认磁盘 `.mokkienc` `MOKKIENC` 魔数头）后，新上传加密多块 PNG 创建时刻触发 `photo_greeting`，以及对后台已转为 `.mokkienc` 的原时刻执行 `diary:generate`，均透明流式解密并将 100% 一致的 PNG 字节送达 `gpt-4o-vision`。 | **PASS** |
+| `TestV11_EndToEnd_STT_SSEChat_TraceableMemories_Diary_ConcurrentIdempotentSave_And_Sync` | 方案 A 语音转写、SSE 对话、可溯源长期记忆生命周期、并发幂等落库私密笔记与多设备同步 | `1.39s` | 1) **方案 A 语音转写**：未配置 `sttModel` 时 `/niannian/transcribe` 返回 `503 STT_NOT_CONFIGURED`（供前端无缝回退 Web Speech API）；配置 `whisper-large-v3` 后转发 `language=zh` 正常返回转写文本；<br>2) **SSE 对话与长期记忆**：验证 `/chat` 推送 `delta`/`memory_extracted`/`done`、`clientMessageId` 幂等重放、`GET /memories` 返回 `sourceMomentId`/`sourceMomentTitle`/`sourceQuote` 溯源字段、手动录入记忆注入后续对话 System Context、以及 `DELETE /memories/{id}`（「遗忘」）后立即停止注入；<br>3) **日记与并发幂等存笔记**：`/diary:generate` SSE 流式产出第一人称日记 → **8 协程并发 + 顺序重试**携带同一 `Idempotency-Key` 调用 `/diary:save-note`，严格仅创建 **1 条** `PRIVATE` 默栖笔记（含 `#念念` 标签与原照片附件关联，跨时刻复用同 Key 返回 `409 Conflict`），第二台设备通过 `GET /api/v1/sync/changes?since_seq=0` 成功拉取 `note` `UPSERT` 变更，最终 `store.IntegrityCheck` 通过。 | **PASS** |
+
+### 14.2 MokkiNote v1.1.0 全仓无缓存最终回归统计（19 Go 包 + 15 前端测试文件）
+
+| 验证维度 | 实测命令 / 覆盖范围 | 实测结果 | 状态 |
+| :--- | :--- | :--- | :--- |
+| **Go 静态检查 (`GATE-04`)** | `CGO_ENABLED=1 go vet -tags "sqlite_fts5" ./...`（`task-936`） | 0 警告、0 错误（`Exit Code 0`） | **PASS** |
+| **Go 全仓 19 包无缓存竞态回归 (`GATE-05`)** | `CGO_ENABLED=1 go test -tags "sqlite_fts5" -race -count=1 ./...`（非沙盒完整回环与真二进制实测 `task-959`，**0 跳过**）：<br>• `internal/ai` (`3.634s`)、`internal/attachments` (`6.062s`)、`internal/auth` (`25.600s`)、`internal/config` (`1.782s`)、`internal/crypto` (`2.755s`)、`internal/db` (`11.169s`)、`internal/httpapi` (`18.984s`)、`internal/migration` (`51.552s`)、`internal/mindmaps` (`3.026s`)、`internal/niannian` (`6.371s`)、`internal/notes` (`4.740s`)、`internal/sync` (`6.343s`)<br>• `tests/fixtures/mymemosgen` (`13.522s`)、`tests/gate00` (`6.333s`)、`tests/m1_security` (`28.705s`)、`tests/m2_integration` (`10.751s`)、`tests/m3_migration` (`35.415s`，含真实 `old/mymemos` 二进制演练)、`tests/phase5_e2e` (`8.688s`，含裸机恢复)、`tests/v11_niannian` (`13.583s`) | **19 / 19 Go 测试包 100% PASS**，0 失败、0 跳过、0 数据竞争（`Exit Code 0`）<br>*(注：受限沙盒环境因拦截本地 `127.0.0.1` 套接字，回环 mock AI 测试需在正常本地网络栈运行)* | **PASS** |
+| **前端类型、Vitest 单测与生产构建 (`GATE-06`~`07`)** | `npm --prefix mokkinote/web run typecheck` (`tsc --noEmit`)<br>`npm --prefix mokkinote/web run test` (`vitest run`)<br>`npm --prefix mokkinote/web run build` (`vite build`)（`task-887`） | TypeScript 0 错误；**15 个测试文件 / 38 项单测 100% PASS**（含新增 `NiannianGallery`、`MemoryModal`、`VoiceWaveformComposer`、`AIProvidersPanel`）；生产构建 `3827 modules transformed` 成功（`34.32s`，`Exit Code 0`） | **PASS** |
+| **只读隔离、图标哈希与零敏感跟踪 (`GATE-01`~`03`)** | • `old/mymemos` 与 `old/chouchou` `git status --porcelain` 严格为空<br>• `mokkinote/app.png` SHA-256 = `0448579F991D3D06DB92A13C7CEEAA1275CE1336958760B2D1D9E02254A4DA6A`<br>• `tests/gate00` 四项门禁全绿，工作区零临时 `.db`/`.exe`/`.key` 残留 | 全部门禁校验 **100% PASS** | **PASS** |
+
+### 14.3 诚实边界说明与最终签核结论
+
+- **已验证边界**：`v1.1.0「念念」` 后端数据库迁移（`0002_niannian.sql`）、管理员 BYOK 加密密钥存储与 AAD 完整性、生产模式 SSRF `netguard`、跨管理员级每用户绝对隐私隔离、S9 加密照片透明多模态读取、SSE 流式对话与跨块密钥脱敏、可溯源记忆增删与「遗忘」即时生效、8 协程并发幂等落库私密笔记、多设备增量同步、Whisper/WebSpeech 语音回退链路及前后端全仓回归均已 **100% 实测通过**。
+- **外部运行环境说明**：多模态大模型与 Whisper 转写端到端链路通过本地真实 HTTP/SSE 协议级 Mock 上游完成闭环验证；真实公网云厂商 API（OpenAI / Anthropic / Gemini）连通性取决于部署后管理员填入的自有 BYOK API Key，另有前序记录的外部用户脱敏生产旧库与宿主机 Docker Engine 烟测边界保持不变。
+
+- **QA v1.1.0 最终签核结论**：**APPROVED FOR RELEASE（MokkiNote v1.1.0「念念」独立安全隐私验收 + 全仓 19 Go 包 `-race` 无缓存回归 + 前端 15 文件/38 单测与生产构建 + `GATE-00`~`03` 100% 验收通过）**。
+
+
 
 
 

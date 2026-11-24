@@ -1,8 +1,8 @@
 # MokkiNote（默栖）项目进度跟踪 (`PROGRESS.md`)
 
 > 文档负责人：项目经理（Master Agent）  
-> 最后更新：2026-11-23 19:20 (UTC+8)  
-> 当前阶段：**Phase 0 ~ Phase 6 全部研发、真实 `old/mymemos` 二进制迁移演练签核、文档收口与远端推送已完成（v1.0.0 正式交付）**
+> 最后更新：2026-11-24 15:43 (UTC+8)  
+> 当前阶段：**v1.0.0 已推送远端 + v1.1.0「念念」3D 照片粒子 AI 日记已全部开发并由 QA (`Gemini 4 Carbon (High)`) 独立验收通过（19/19 Go 包 `-race` 全绿 + 15/15 Web 套件 38/38 全绿）**
 
 ## 1. 全项目任务看板
 
@@ -17,6 +17,9 @@
 | T5-QA | Phase 5 | `qa` (`gemini-4-argon-high`) | 回环 HTTP 全链路 E2E + 裸机灾难恢复演练（`tests/phase5_e2e`）+ 全仓无缓存 `-race` 与 Web 回归 | **16/16 Go 包 `-race` 全绿**；**11/11 Web 文件（31/31 用例）全绿**；`vite build` 通过 | 已完成 |
 | T5-REAL-DRILL | Phase 5 (真库演练) | `qa`（依据 DEC-013 回退至 `gemini-4-hydrogen-high`） | 隔离运行真实 `old/mymemos 0.28.1` 二进制生成 `memos_prod.db` + `assets/` 并执行 HTTP 5 步迁移、S9 加密切换与重复导入幂等签核 | `tests/m3_migration/real_mymemos_binary_drill_test.go` + `qa-report.md` §13；10/10 `-race` 0 Skip 全绿 | 已完成 |
 | T6-BE & T6-ARCH | Phase 6 | `backend`, `architect`, `coordinator` | 版本号升至 `1.0.0`、`DEPLOYMENT.md`、`BACKUP_RESTORE.md`、`RELEASE_NOTES.md`、Docker 卷路径修复、最终签核与推送 `origin/main` | 全部 16 份核心文档 + 6 份 Agent 报告齐备，`old/*` 与 `app.png` 零变动 | 已完成 |
+| T-NN-ARCH & UI | v1.1.0 Phase A | `architect`, `ui-ux` (`gemini-4-hydrogen-high`) | `0002_niannian.sql`（5 表）、`openapi.yaml` 1.1.0（90 路径/122 操作）、参考视频逐帧视觉规范与独立命名空间 `niannian.css` | SQLite 35 表 `fk_check=[]`；OpenAPI 210 `$ref` 通过；`niannian.css` 118/118 括号通过 | 已完成 |
+| T-NN-BE & FE | v1.1.0 Phase B | `backend` + Codex (`gpt-6.2-sol` `high`) & `frontend` | `internal/ai`（SSRF+AES-GCM+3 供应商+Whisper）、`internal/niannian`、`handlers_v11_niannian.go`、`AppVersion=1.1.0`；Three.js 3D 照片粒子 + 三视图画廊 + 方案 A 声波语音 +「小念记得」+ 衬线体日记 + BYOK AI 设置 | Go 12/12 `internal/*` `-race` 全绿；Web 15 文件 38 用例全绿、`vite build` 3,827 模块通过 | 已完成 |
+| T-NN-QA | v1.1.0 Phase C | `qa` (`gemini-4-carbon-high`) | 独立安全/隐私/SSRF/AAD 篡改/S9 加密照片搭话/8 并发幂等存笔记/多设备同步套件 `tests/v11_niannian/` 与全仓无缓存回归 | **19/19 Go 测试包 `-race` 0 失败 0 跳过全绿**；`qa-report.md` §14 签核 APPROVED FOR RELEASE | 已完成 |
 
 ## 2. 模型使用与合规记录（全程零违规）
 
@@ -25,7 +28,7 @@
 - 技术架构师 `architect`：Gemini 4 Hydrogen (High)
 - 前端工程师 `frontend`：Gemini 4 Neon (High)
 - 后端工程师 `backend`：Gemini 4 Neon (High)（M3 经用户书面授权 DEC-012 与本地 Codex CLI `gpt-6.2-sol` `high` 在 `internal/migration/` 受约束协同）
-- 测试工程师 `qa`：Phase 0 ~ Phase 5 全程运行在默认指定模型 **Gemini 4 Argon (High)**；于 2026-11-23 19:04 执行 `T5-REAL-DRILL` 时因系统返回 `RESOURCE_EXHAUSTED (code 429)`（约 144h 后重置），严格依据章程第二条回退规则临时切换至 **Gemini 4 Hydrogen (High)** 并记入 `DEC-013`（原模型恢复后优先切回）。
+- 测试工程师 `qa`：v1.0.0 阶段全程使用默认 **Gemini 4 Argon (High)**（`T5-REAL-DRILL` 期间因 `429` 依章程回退至 Hydrogen High，见 DEC-013）；自 v1.1.0 起按用户指令（DEC-014）严格限定使用 **Gemini 4 Carbon (High)** 并已独立完成 v1.1.0 Phase C 全部验收。
 - 初期规划顾问 `planner-advisor`：Claude Opus 5.5 (Medium)（仅用于 Phase 0–3 初期规划与安全终审，已按章程终止协作）
 
 ## 3. 诚实未验证边界（需用户知悉）

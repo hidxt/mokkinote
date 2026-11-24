@@ -110,6 +110,20 @@
 - **受影响任务**：`T5-REAL-DRILL`（使用隔离 `old/mymemos` 真实二进制生成 SQLite 数据库并执行端到端真库迁移演练与签核）。
 - **执行操作**：严格遵守章程第二条“测试工程师模型回退规则”，将 `qa` 临时切换为指定回退模型 `gemini-4-hydrogen-high`（并即时纠正平台异常状态，绝不采用其他非允许模型）；待 `gemini-4-argon-high` 额度恢复后优先切回。
 
+## DEC-014：用户立项 MokkiNote v1.1.0「念念」3D 照片粒子 AI 日记并更新团队模型配置
+
+- **日期**：2026-11-24（v1.1.0 启动）
+- **审批人**：用户（书面确认）
+- **已锁定决策**：
+  - **N1（多模态 AI 接入）**：在管理员设置新增 BYOK 多模态 AI 供应商配置（支持 OpenAI 兼容 / Anthropic / Gemini，API Key 经 `KEK_attach` 做 AES-256-GCM 静态加密存库，绝不明文落盘，外部请求强制拨号级 SSRF `netguard` 防护；未启用时不产生外发）。
+  - **N2（语音输入方案 A）**：前端 Web Audio API 实时绘制声波曲线 + 优先调用管理员配置的 OpenAI Whisper 兼容语音转写接口；未配置转写时自动回退至浏览器原生 `Web Speech API`，并支持随时切换打字模式。
+  - **N3（视觉风格边界）**：`/niannian` 采用参考视频同款沉浸式暗夜琥珀星尘剧场（WebGL/Three.js 3D 照片粒子点云 +「长廊/叠影/网格」三视图画廊 +「对话/日记」双态切换 +「小念记得」暗金磨砂记忆面板 + 电影感衬线体日记），左上角提供轻盈磨砂返回 MokkiNote 主站入口，不改变主站既有灰绿+暖桃磨砂玻璃风格。
+  - **N4（团队模型与协同规则更新）**：
+    - 测试工程师 `qa` 现严格限定使用 **`gemini-4-carbon-high`**（不再使用 Argon/Hydrogen）；
+    - 后端工程师 `backend` 继续获授权与本地 Codex CLI（确认 `gpt-6.2-sol` `high`）在严格文件约束下协同；
+    - 其余成员模型保持不变（`coordinator`/`frontend`/`backend`: `gemini-4-neon-high`；`architect`/`ui-ux`: `gemini-4-hydrogen-high`）。
+
+
 
 
 

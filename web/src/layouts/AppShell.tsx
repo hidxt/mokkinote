@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   Paperclip,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
@@ -138,6 +139,7 @@ export function AppShell() {
 
   const navItems = [
     { to: "/", label: t("nav.notes"), icon: FileText, end: true },
+    { to: "/niannian", label: t("nav.niannian"), icon: Sparkles, end: false },
     { to: "/mindmaps", label: t("nav.mindmap"), icon: GitBranch, end: false },
     { to: "/attachments", label: t("nav.attachments"), icon: Paperclip, end: false },
     { to: "/archived", label: t("nav.archived"), icon: Archive, end: false },
@@ -149,6 +151,7 @@ export function AppShell() {
 
   const mobileTabs = [
     { to: "/", label: t("nav.notes"), icon: FileText, end: true },
+    { to: "/niannian", label: t("nav.niannian"), icon: Sparkles, end: false },
     { to: "/mindmaps", label: t("nav.mindmap"), icon: GitBranch, end: false },
     { to: "/attachments", label: t("nav.attachments"), icon: Paperclip, end: false },
     { to: "/settings", label: t("nav.settings"), icon: Settings, end: false },
@@ -337,7 +340,7 @@ export function AppShell() {
         aria-label="Mobile navigation"
         className="mokki-bottom-tabs glass-nav glass-surface sm:hidden fixed inset-x-0 bottom-0 z-[var(--z-nav,20)] border-t border-[var(--glass-l1-border,var(--border))] pb-safe"
       >
-        <div className="grid h-14 grid-cols-4">
+        <div className="grid h-14 grid-cols-5">
           {mobileTabs.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}

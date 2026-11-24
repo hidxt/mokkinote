@@ -1,12 +1,36 @@
 # MokkiNote（默栖）版本发布说明 (`RELEASE_NOTES.md`)
 
-> 版本号：`v1.0.0`  
-> 发布日期：2026-11-23  
+> 当前最新版本：`v1.1.0`  
+> 更新日期：2026-11-24  
 > 文档负责人：项目经理（汇总全体 Swarm 专业 Agent 验收结论）
 
 ---
 
-## 1. v1.0.0 核心交付亮点
+## v1.1.0（2026-11-24）—「念念」3D 照片粒子 AI 日记与长期记忆
+
+严格依据用户参考视频 `niannian.mp4` 与 DEC-014 批准规格，完全独立设计与实现（零复制旧代码、不污染主站磨砂玻璃风格）：
+
+1. **WebGL / Three.js 3D 照片粒子星尘剧场（`/niannian`）**
+   - 自定义 GLSL `ShaderMaterial` 将上传照片离屏采样为 15,000–38,000 颗带原图 RGB 与柔边发光 bokeh 的 3D 粒子点云（伴随微暖琥珀星尘环），支持鼠标/触控 3D 旋转与惯性阻尼、缩放、一键「散开 / 聚合」、重置视角；切换「日记」视图自动微暗散焦衬底；WebGL 不可用或 `prefers-reduced-motion` 自动优雅降级，卸载/登出彻底释放 GPU 资源。
+2. **三视图回忆画廊与星芒拖放上传**
+   - 空态星尘入口 + 顶部「长廊（3D CoverFlow）/ 叠影（斜向景深层叠）/ 网格（时间轴相册）」三视图切换 + 最近/日历筛选 + 最左侧星芒虚线「下一张照片 / 松手上传照片」拖放上传卡 + 居中磨砂详情弹卡（含「查看这一天」直达 3D 粒子现场）。
+3. **多模态看图主动搭话 & 方案 A 实时声波语音输入**
+   - 上传照片后 AI 主动发起朋友般自然搭话（同时兼容默认明文附件与 S9 64KiB 分块 AEAD 加密附件透明解密）；
+   - 右下角胶囊采用 Web Audio API `AnalyserNode` 绘制实时流畅声波曲线，录音优先调用加密配置的 Whisper 兼容 `/api/v1/niannian/transcribe`，未配置返回 `503 STT_NOT_CONFIGURED` 时自动无缝回退浏览器原生 `Web Speech API`，随时支持切换打字输入。
+4. **「小念记得」可溯源长期记忆系统（`WHAT NIANNIAN REMEMBERS`）**
+   - 暗金磨砂记忆弹窗展示每条记忆及首次记录时间；支持展开溯源查看原始对话摘录（「来自《某天标题》」+「去看看那天 →」直达粒子现场）、一键「遗忘 · 让它忘掉」单条删除，以及底部「告诉小念一件关于你的事…」手动录入。
+5. **一键「整理日记」电影感衬线体视图 + 幂等沉淀为 MokkiNote 私密笔记**
+   - 顶部中央胶囊无缝切换「对话 / 日记」，支持流式生成第一人称日记、就地编辑，以及携带 `Idempotency-Key` 幂等保存为 MokkiNote 正式 `PRIVATE` 笔记（自动打 `#念念` 标签、挂接原照片附件、写入 `sync_change_log` 多设备同步）。
+6. **BYOK 多模态 AI 供应商配置与安全红线**
+   - 新增管理员专属 `/api/v1/admin/ai/providers*`（JWT-only 拒 PAT），支持 OpenAI 兼容 / Anthropic / Gemini，API Key 经 `KEK_attach` HKDF + AES-256-GCM（严格 AAD 绑定）加密存储于 `0002_niannian.sql`，绝不明文落盘或回显（含流式脱敏防密钥回显）；所有外联请求经过拨号级 SSRF `netguard` 拦截私网/环回/云元数据 IP；念念会话/消息/记忆严格按 `owner_id` 个人隔离（其他管理员亦不可越权读取）并强制 `Cache-Control: private, no-store`。
+7. **v1.1.0 独立实测验收（QA：`Gemini 4 Carbon (High)`）**
+   - Go 全仓无缓存竞态回归（`CGO_ENABLED=1 go test -tags "sqlite_fts5" -race -count=1 ./...`）：**19 / 19 测试包 100% PASS（0 失败、0 跳过、0 竞态）**，`go vet` 0 错，`mokkinote 1.1.0` 构建通过；
+   - Web 前端（`typecheck` / `test` / `build`）：`tsc` 0 错，**Vitest 15 文件 / 38 单测 100% PASS**，Vite 生产构建（3,827 模块）通过；
+   - `old/mymemos` & `old/chouchou` 保持零变动，`mokkinote/app.png` SHA-256 保持不变。
+
+---
+
+## v1.0.0（2026-11-23）核心交付亮点
 
 MokkiNote（默栖）`v1.0.0` 是一款从零独立设计与实现的现代化、自托管个人知识管理与笔记 Web 软件（预留统一版本化 `/api/v1` REST + SSE 契约，支持未来 Windows、macOS、Android、iOS 客户端扩展）：
 

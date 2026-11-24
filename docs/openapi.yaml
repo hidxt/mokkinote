@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: MokkiNote API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    Authoritative REST & SSE API contract for MokkiNote (v1.0 Cross-Reviewed).
+    Authoritative REST & SSE API contract for MokkiNote (v1.1.0 Niannian).
     Naming conventions:
     - HTTP JSON request/response fields: camelCase
     - HTTP query parameters: snake_case
@@ -19,6 +19,8 @@ tags:
   - name: Bootstrap
   - name: Auth
   - name: AdminUsers
+  - name: AdminAI
+  - name: Niannian
   - name: Notes
   - name: Comments
   - name: Tags
@@ -2592,6 +2594,480 @@ paths:
         '422':
           $ref: '#/components/responses/Error422'
 
+  /api/v1/admin/ai/providers:
+    get:
+      tags: [AdminAI]
+      operationId: listAdminAIProviders
+      summary: List configured BYOK multimodal AI providers with redacted key hints (JWT-only ADMIN)
+      responses:
+        '200':
+          description: AI provider list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAIProviderListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+    post:
+      tags: [AdminAI]
+      operationId: createAdminAIProvider
+      summary: Create a BYOK multimodal AI provider (API key encrypted at rest via KEK_attach)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAdminAIProviderRequest'
+      responses:
+        '201':
+          description: AI provider created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAIProviderEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/admin/ai/providers/{providerId}:
+    patch:
+      tags: [AdminAI]
+      operationId: updateAdminAIProvider
+      summary: Update an AI provider or rotate its encrypted API key (JWT-only ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/ProviderIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminAIProviderRequest'
+      responses:
+        '200':
+          description: AI provider updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAIProviderEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+    delete:
+      tags: [AdminAI]
+      operationId: deleteAdminAIProvider
+      summary: Delete an AI provider (JWT-only ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/ProviderIdParam'
+      responses:
+        '200':
+          description: AI provider deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/admin/ai/providers/{providerId}/test:
+    post:
+      tags: [AdminAI]
+      operationId: testAdminAIProvider
+      summary: Probe AI provider connectivity under SSRF netguard protection (JWT-only ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/ProviderIdParam'
+      responses:
+        '200':
+          description: Connectivity probe result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestAIProviderEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '502':
+          $ref: '#/components/responses/Error502'
+
+  /api/v1/niannian/settings:
+    get:
+      tags: [Niannian]
+      operationId: getNiannianSettings
+      summary: Get current user Niannian settings plus read-only aiConfigured and sttConfigured flags
+      responses:
+        '200':
+          description: User Niannian settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianSettingsEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    patch:
+      tags: [Niannian]
+      operationId: updateNiannianSettings
+      summary: Update current user Niannian companion preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNiannianSettingsRequest'
+      responses:
+        '200':
+          description: Updated Niannian settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianSettingsEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/niannian/moments:
+    get:
+      tags: [Niannian]
+      operationId: listNiannianMoments
+      summary: List user-scoped Niannian photo/chat moments
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [recent, calendar]
+            default: recent
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Niannian moments list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianMomentListEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [Niannian]
+      operationId: createNiannianMoment
+      summary: Create a photo or chat moment with optional multimodal initial photo greeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNiannianMomentRequest'
+      responses:
+        '201':
+          description: Moment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianMomentDetailEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/niannian/moments/{momentId}:
+    get:
+      tags: [Niannian]
+      operationId: getNiannianMoment
+      summary: Get full Niannian moment detail with ordered chat messages and diary draft
+      parameters:
+        - $ref: '#/components/parameters/MomentIdParam'
+      responses:
+        '200':
+          description: Moment detail
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianMomentDetailEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+    patch:
+      tags: [Niannian]
+      operationId: updateNiannianMoment
+      summary: Update Niannian moment title, date, or diary draft with optimistic locking
+      parameters:
+        - $ref: '#/components/parameters/MomentIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNiannianMomentRequest'
+      responses:
+        '200':
+          description: Moment updated
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianMomentDetailEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/RevisionConflict409'
+    delete:
+      tags: [Niannian]
+      operationId: deleteNiannianMoment
+      summary: Soft-delete a Niannian moment (or permanent=true)
+      parameters:
+        - $ref: '#/components/parameters/MomentIdParam'
+        - name: permanent
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Moment deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
+  /api/v1/niannian/moments/{momentId}/chat:
+    post:
+      tags: [Niannian]
+      operationId: chatNiannianMoment
+      summary: Send message in a Niannian moment and stream AI reply + memory extraction over SSE
+      parameters:
+        - $ref: '#/components/parameters/MomentIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NiannianChatRequest'
+      responses:
+        '200':
+          description: SSE stream of assistant delta, message_done, memory_extracted, and done events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianChatResultEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '502':
+          $ref: '#/components/responses/Error502'
+        '503':
+          $ref: '#/components/responses/Error503'
+
+  /api/v1/niannian/moments/{momentId}/diary:generate:
+    post:
+      tags: [Niannian]
+      operationId: generateNiannianDiary
+      summary: Generate first-person diary entry from moment photo and conversation (SSE or JSON)
+      parameters:
+        - $ref: '#/components/parameters/MomentIdParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateNiannianDiaryRequest'
+      responses:
+        '200':
+          description: Generated diary stream or structured JSON result
+          content:
+            text/event-stream:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianDiaryEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '502':
+          $ref: '#/components/responses/Error502'
+        '503':
+          $ref: '#/components/responses/Error503'
+
+  /api/v1/niannian/moments/{momentId}/diary:save-note:
+    post:
+      tags: [Niannian]
+      operationId: saveNiannianDiaryAsNote
+      summary: Idempotently convert a Niannian moment diary into a private MokkiNote note with attachment link and sync log
+      parameters:
+        - $ref: '#/components/parameters/MomentIdParam'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveNiannianDiaryRequest'
+      responses:
+        '200':
+          description: Diary saved as private MokkiNote note (or idempotently returned)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveNiannianDiaryEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/niannian/transcribe:
+    post:
+      tags: [Niannian]
+      operationId: transcribeNiannianAudio
+      summary: Transcribe recorded audio via configured Whisper-compatible provider (returns 503 STT_NOT_CONFIGURED if unconfigured)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                language:
+                  type: string
+      responses:
+        '200':
+          description: Transcribed text
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianTranscribeEnvelope'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '502':
+          $ref: '#/components/responses/Error502'
+        '503':
+          $ref: '#/components/responses/Error503'
+
+  /api/v1/niannian/memories:
+    get:
+      tags: [Niannian]
+      operationId: listNiannianMemories
+      summary: List user-scoped traceable long-term memories ("What Niannian Remembers")
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Niannian memories list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianMemoryListEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+    post:
+      tags: [Niannian]
+      operationId: createNiannianMemory
+      summary: Add a manual long-term memory entry for Niannian
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNiannianMemoryRequest'
+      responses:
+        '201':
+          description: Memory created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NiannianMemoryEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '422':
+          $ref: '#/components/responses/Error422'
+
+  /api/v1/niannian/memories/{memoryId}:
+    delete:
+      tags: [Niannian]
+      operationId: deleteNiannianMemory
+      summary: Delete/forget a Niannian long-term memory entry
+      parameters:
+        - $ref: '#/components/parameters/MemoryIdParam'
+      responses:
+        '200':
+          description: Memory forgotten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckEnvelope'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2628,6 +3104,24 @@ components:
         type: string
     JobIdParam:
       name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+    ProviderIdParam:
+      name: providerId
+      in: path
+      required: true
+      schema:
+        type: string
+    MomentIdParam:
+      name: momentId
+      in: path
+      required: true
+      schema:
+        type: string
+    MemoryIdParam:
+      name: memoryId
       in: path
       required: true
       schema:
@@ -2735,8 +3229,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    Error502:
+      description: Upstream AI or STT provider error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     Error503:
-      description: Service unavailable during storage migration
+      description: Service unavailable during storage migration or unconfigured AI/STT provider
       content:
         application/json:
           schema:
@@ -2779,6 +3279,10 @@ components:
         - RATE_LIMITED
         - INTERNAL_ERROR
         - STORAGE_MIGRATING
+        - STT_NOT_CONFIGURED
+        - AI_NOT_CONFIGURED
+        - AI_UPSTREAM_ERROR
+        - SSRF_BLOCKED
 
     ErrorObject:
       type: object
@@ -5082,3 +5586,510 @@ components:
           type: array
           items:
             type: string
+
+
+    AIProviderType:
+      type: string
+      enum: [openai_compatible, anthropic, gemini]
+
+    AdminAIProvider:
+      type: object
+      required:
+        - id
+        - name
+        - providerType
+        - baseUrl
+        - apiKeyHint
+        - chatModel
+        - visionModel
+        - sttModel
+        - enabled
+        - isDefault
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        providerType:
+          $ref: '#/components/schemas/AIProviderType'
+        baseUrl:
+          type: string
+        apiKeyHint:
+          type: string
+          description: Redacted hint such as sk-...9a2f; plaintext API key is never returned.
+        chatModel:
+          type: string
+        visionModel:
+          type: string
+        sttModel:
+          type: string
+        enabled:
+          type: boolean
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AdminAIProviderEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AdminAIProvider'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AdminAIProviderListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AdminAIProvider'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateAdminAIProviderRequest:
+      type: object
+      required: [name, providerType, baseUrl, apiKey]
+      properties:
+        name:
+          type: string
+        providerType:
+          $ref: '#/components/schemas/AIProviderType'
+        baseUrl:
+          type: string
+        apiKey:
+          type: string
+          format: password
+        chatModel:
+          type: string
+        visionModel:
+          type: string
+        sttModel:
+          type: string
+        enabled:
+          type: boolean
+          default: true
+        isDefault:
+          type: boolean
+          default: false
+
+    UpdateAdminAIProviderRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        providerType:
+          $ref: '#/components/schemas/AIProviderType'
+        baseUrl:
+          type: string
+        apiKey:
+          type: string
+          format: password
+        chatModel:
+          type: string
+        visionModel:
+          type: string
+        sttModel:
+          type: string
+        enabled:
+          type: boolean
+        isDefault:
+          type: boolean
+
+    TestAIProviderData:
+      type: object
+      required: [ok, latencyMs]
+      properties:
+        ok:
+          type: boolean
+        latencyMs:
+          type: integer
+        checkedEndpoint:
+          type: string
+        errorDetail:
+          type: [string, 'null']
+
+    TestAIProviderEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/TestAIProviderData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NiannianParticleDensity:
+      type: string
+      enum: [low, medium, high]
+
+    NiannianSettings:
+      type: object
+      required:
+        - companionName
+        - personaPrompt
+        - autoExtractMemories
+        - particleDensity
+        - aiConfigured
+        - sttConfigured
+        - updatedAt
+      properties:
+        companionName:
+          type: string
+        personaPrompt:
+          type: string
+        autoExtractMemories:
+          type: boolean
+        particleDensity:
+          $ref: '#/components/schemas/NiannianParticleDensity'
+        aiConfigured:
+          type: boolean
+        sttConfigured:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+
+    NiannianSettingsEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NiannianSettings'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UpdateNiannianSettingsRequest:
+      type: object
+      properties:
+        companionName:
+          type: string
+        personaPrompt:
+          type: string
+        autoExtractMemories:
+          type: boolean
+        particleDensity:
+          $ref: '#/components/schemas/NiannianParticleDensity'
+
+    NiannianMomentStatus:
+      type: string
+      enum: [chatting, diary_ready, saved]
+
+    NiannianMessageRole:
+      type: string
+      enum: [user, assistant]
+
+    NiannianInputMode:
+      type: string
+      enum: [text, voice, photo_greeting]
+
+    NiannianMessage:
+      type: object
+      required: [id, momentId, seq, role, content, inputMode, createdAt]
+      properties:
+        id:
+          type: string
+        momentId:
+          type: string
+        seq:
+          type: integer
+        role:
+          $ref: '#/components/schemas/NiannianMessageRole'
+        content:
+          type: string
+        inputMode:
+          $ref: '#/components/schemas/NiannianInputMode'
+        clientMessageId:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+
+    NiannianMomentSummary:
+      type: object
+      required:
+        - id
+        - title
+        - momentDate
+        - status
+        - diaryTitle
+        - diaryExcerpt
+        - lastMessageExcerpt
+        - messageCount
+        - revision
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        attachmentId:
+          type: [string, 'null']
+        attachmentUrl:
+          type: [string, 'null']
+        momentDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/NiannianMomentStatus'
+        diaryTitle:
+          type: string
+        diaryExcerpt:
+          type: string
+        lastMessageExcerpt:
+          type: string
+        messageCount:
+          type: integer
+        savedNoteId:
+          type: [string, 'null']
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    NiannianMomentDetail:
+      allOf:
+        - $ref: '#/components/schemas/NiannianMomentSummary'
+        - type: object
+          required: [diaryContent, diaryRevision, messages]
+          properties:
+            diaryContent:
+              type: string
+            diaryRevision:
+              type: integer
+            messages:
+              type: array
+              items:
+                $ref: '#/components/schemas/NiannianMessage'
+
+    NiannianMomentListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/NiannianMomentSummary'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NiannianMomentDetailEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NiannianMomentDetail'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateNiannianMomentRequest:
+      type: object
+      properties:
+        attachmentId:
+          type: [string, 'null']
+        title:
+          type: string
+        momentDate:
+          type: string
+          format: date
+        triggerPhotoGreeting:
+          type: boolean
+          default: true
+
+    UpdateNiannianMomentRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+        title:
+          type: string
+        momentDate:
+          type: string
+          format: date
+        diaryTitle:
+          type: string
+        diaryContent:
+          type: string
+
+    NiannianChatRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+        inputMode:
+          $ref: '#/components/schemas/NiannianInputMode'
+        clientMessageId:
+          type: [string, 'null']
+
+    NiannianMemorySourceType:
+      type: string
+      enum: [auto_extracted, user_manual]
+
+    NiannianMemory:
+      type: object
+      required: [id, content, sourceType, sourceQuote, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        content:
+          type: string
+        sourceType:
+          $ref: '#/components/schemas/NiannianMemorySourceType'
+        sourceMomentId:
+          type: [string, 'null']
+        sourceMomentTitle:
+          type: [string, 'null']
+        sourceQuote:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    NiannianChatResultEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [userMessage, assistantMessage, extractedMemories]
+          properties:
+            userMessage:
+              $ref: '#/components/schemas/NiannianMessage'
+            assistantMessage:
+              $ref: '#/components/schemas/NiannianMessage'
+            extractedMemories:
+              type: array
+              items:
+                $ref: '#/components/schemas/NiannianMemory'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    GenerateNiannianDiaryRequest:
+      type: object
+      properties:
+        stream:
+          type: boolean
+          default: true
+        styleHint:
+          type: string
+
+    NiannianDiaryEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [momentId, diaryTitle, diaryContent, diaryRevision, status, revision]
+          properties:
+            momentId:
+              type: string
+            diaryTitle:
+              type: string
+            diaryContent:
+              type: string
+            diaryRevision:
+              type: integer
+            status:
+              $ref: '#/components/schemas/NiannianMomentStatus'
+            revision:
+              type: integer
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    SaveNiannianDiaryRequest:
+      type: object
+      properties:
+        idempotencyKey:
+          type: string
+
+    SaveNiannianDiaryEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [moment, note, alreadySaved]
+          properties:
+            moment:
+              $ref: '#/components/schemas/NiannianMomentDetail'
+            note:
+              $ref: '#/components/schemas/Note'
+            alreadySaved:
+              type: boolean
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NiannianTranscribeEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [text]
+          properties:
+            text:
+              type: string
+            language:
+              type: [string, 'null']
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NiannianMemoryEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/NiannianMemory'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    NiannianMemoryListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/NiannianMemory'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    CreateNiannianMemoryRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+        sourceMomentId:
+          type: [string, 'null']
+        sourceQuote:
+          type: string

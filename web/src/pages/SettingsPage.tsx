@@ -18,6 +18,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { notesApi } from "@/api/notes";
 import { settingsApi, type TwoFactorSetupResponse } from "@/api/settings";
 import { StorageEncryptionPanel } from "@/components/attachments/StorageEncryptionPanel";
+import { AIProvidersPanel } from "@/components/settings/AIProvidersPanel";
 import { Alert, Button, GlassCard, Input, OtpInput, toast } from "@/components/ui";
 import { type Locale, useLocaleStore, useT } from "@/i18n";
 import { ThemeQuickControls } from "@/layouts/AppShell";
@@ -716,6 +717,7 @@ export function SettingsPage() {
             </form>
           </GlassCard>
 
+          <AIProvidersPanel />
           <StorageEncryptionPanel />
         </div>
       )}

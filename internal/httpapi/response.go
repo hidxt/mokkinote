@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hidxt/mokkinote/internal/ai"
 	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	mrypto "github.com/hidxt/mokkinote/internal/crypto"
@@ -147,6 +148,14 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error(), nil)
 	case errors.Is(err, migration.ErrInvalidSQLiteFile), errors.Is(err, migration.ErrCorruptSQLite), errors.Is(err, migration.ErrUnsupportedSchema), errors.Is(err, migration.ErrUnsafePath):
 		writeError(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error(), nil)
+	case errors.Is(err, ai.ErrSSRFBlocked):
+		writeError(w, r, http.StatusBadRequest, "SSRF_BLOCKED", err.Error(), nil)
+	case errors.Is(err, ai.ErrAINotConfigured):
+		writeError(w, r, http.StatusServiceUnavailable, "AI_NOT_CONFIGURED", err.Error(), nil)
+	case errors.Is(err, ai.ErrSTTNotConfigured):
+		writeError(w, r, http.StatusServiceUnavailable, "STT_NOT_CONFIGURED", err.Error(), nil)
+	case errors.Is(err, ai.ErrAIUpstream):
+		writeError(w, r, http.StatusBadGateway, "AI_UPSTREAM_ERROR", err.Error(), nil)
 	case errors.Is(err, attachments.ErrStorageMigrating):
 		writeError(w, r, http.StatusServiceUnavailable, "STORAGE_MIGRATING", err.Error(), nil)
 	case errors.Is(err, msync.ErrIdempotencyConflict), errors.Is(err, auth.ErrAlreadyExists):

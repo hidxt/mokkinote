@@ -13,11 +13,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/hidxt/mokkinote/internal/ai"
 	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	"github.com/hidxt/mokkinote/internal/config"
 	"github.com/hidxt/mokkinote/internal/migration"
 	"github.com/hidxt/mokkinote/internal/mindmaps"
+	"github.com/hidxt/mokkinote/internal/niannian"
 	"github.com/hidxt/mokkinote/internal/notes"
 	msync "github.com/hidxt/mokkinote/internal/sync"
 )
@@ -29,6 +31,8 @@ type Services struct {
 	Attachments *attachments.Service
 	Mindmaps    *mindmaps.Service
 	Migration   *migration.Service
+	AI          *ai.Service
+	Niannian    *niannian.Service
 	StaticDir   string
 }
 
@@ -41,6 +45,8 @@ type Server struct {
 	attSvc       *attachments.Service
 	mmSvc        *mindmaps.Service
 	migSvc       *migration.Service
+	aiSvc        *ai.Service
+	niannianSvc  *niannian.Service
 	migMu        sync.Mutex
 	migLocalOpts map[string]migration.LocalOptions
 	migUploads   map[string]migUploadSession
@@ -54,7 +60,7 @@ func NewServer(cfg *config.Config, authSvc *auth.Service, logger *slog.Logger) *
 	return NewServerWithServices(cfg, authSvc, Services{}, logger)
 }
 
-// NewServerWithServices constructs the full HTTP API server with M1 + M2 + M3 domain services.
+// NewServerWithServices constructs the full HTTP API server with M1 + M2 + M3 + v1.1 domain services.
 func NewServerWithServices(cfg *config.Config, authSvc *auth.Service, svcs Services, logger *slog.Logger) *Server {
 	s := &Server{
 		cfg:          cfg,
@@ -64,6 +70,8 @@ func NewServerWithServices(cfg *config.Config, authSvc *auth.Service, svcs Servi
 		attSvc:       svcs.Attachments,
 		mmSvc:        svcs.Mindmaps,
 		migSvc:       svcs.Migration,
+		aiSvc:        svcs.AI,
+		niannianSvc:  svcs.Niannian,
 		migLocalOpts: make(map[string]migration.LocalOptions),
 		migUploads:   make(map[string]migUploadSession),
 		staticDir:    strings.TrimSpace(svcs.StaticDir),
@@ -200,6 +208,28 @@ func (s *Server) buildRouter() chi.Router {
 				r.Get("/sync/events", s.handleStreamSyncEvents)
 			}
 
+			// v1.1.0 Niannian ("念念") private user-scoped workspace
+			if s.niannianSvc != nil {
+				r.Get("/niannian/settings", s.handleGetNiannianSettings)
+				r.Patch("/niannian/settings", s.handleUpdateNiannianSettings)
+
+				r.Get("/niannian/moments", s.handleListNiannianMoments)
+				r.Post("/niannian/moments", s.handleCreateNiannianMoment)
+				r.Get("/niannian/moments/{momentId}", s.handleGetNiannianMoment)
+				r.Patch("/niannian/moments/{momentId}", s.handleUpdateNiannianMoment)
+				r.Delete("/niannian/moments/{momentId}", s.handleDeleteNiannianMoment)
+
+				r.Post("/niannian/moments/{momentId}/chat", s.handleChatNiannianMoment)
+				r.Post("/niannian/moments/{momentId}/diary:generate", s.handleGenerateNiannianDiary)
+				r.Post("/niannian/moments/{momentId}/diary:save-note", s.handleSaveNiannianDiaryAsNote)
+
+				r.Post("/niannian/transcribe", s.handleTranscribeNiannianAudio)
+
+				r.Get("/niannian/memories", s.handleListNiannianMemories)
+				r.Post("/niannian/memories", s.handleCreateNiannianMemory)
+				r.Delete("/niannian/memories/{memoryId}", s.handleDeleteNiannianMemory)
+			}
+
 			// Admin read/management endpoints
 			r.Group(func(r chi.Router) {
 				r.Use(RequireAdmin)
@@ -216,6 +246,19 @@ func (s *Server) buildRouter() chi.Router {
 					r.Get("/admin/storage/encryption/jobs/{jobId}/events", s.handleStreamAdminStorageEncryptionJobEvents)
 					r.With(RequireJWTOnly).Post("/admin/storage/encryption/toggle", s.handleToggleAdminStorageEncryption)
 					r.With(RequireJWTOnly).Post("/admin/storage/encryption/jobs/{jobId}/retry", s.handleRetryAdminStorageEncryptionJob)
+				}
+
+				// v1.1.0 Admin BYOK Multimodal AI Provider endpoints: strictly ADMIN + JWT-only (PAT rejected with 403)
+				if s.aiSvc != nil {
+					r.Group(func(r chi.Router) {
+						r.Use(RequireJWTOnly)
+
+						r.Get("/admin/ai/providers", s.handleListAdminAIProviders)
+						r.Post("/admin/ai/providers", s.handleCreateAdminAIProvider)
+						r.Patch("/admin/ai/providers/{providerId}", s.handleUpdateAdminAIProvider)
+						r.Delete("/admin/ai/providers/{providerId}", s.handleDeleteAdminAIProvider)
+						r.Post("/admin/ai/providers/{providerId}/test", s.handleTestAdminAIProvider)
+					})
 				}
 
 				// M3 Legacy Migration endpoints: strictly ADMIN + JWT-only (PAT rejected with 403)

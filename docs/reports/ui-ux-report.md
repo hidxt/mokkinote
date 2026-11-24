@@ -283,3 +283,38 @@
 3. **7 大核心页面三端线框与交互闭环**：
    - 完成 App Shell（桌面可展开/折叠导航 + 平板窄轨释放宽度 + 手机 Bottom Tab Bar + `100dvh`/安全区 + 移除 `user-scalable=no`）、笔记流与详情页、CodeMirror 6 + `remark/rehype` 实时分栏编辑器（含 `visualViewport` 吸底条）、传统层级式思维导图工作区（全画布胶囊、快捷键、关联笔记抽屉、手机大纲树降级）、附件媒体库（静态加密状态微标与流式解密预览边界）、首次管理员初始化与 TOTP 2FA、以及 Web 端 5 步 `mymemos` 迁移向导与 `409 Conflict` 双栏 Diff 三选一弹窗设计。
 4. **严格边界核查**：未修改 `mokkinote/app.png`、`old/*` 或其他团队成员负责的设计文档。
+
+
+---
+
+## 8. MokkiNote v1.1.0「念念（Niannian）」暗夜星尘剧场视觉与交互规范（追加记录）
+
+> **更新时间**：2026-11-24（v1.1.0 Phase A `T-NN-UI` 完成）  
+> **参考依据**：用户提供参考视频 `media_1795439782685_5bb1da27.mp4`（`niannian.mp4`）、`DEC-014`  
+> **样式产出**：[niannian.css](file:///c:/Users/auzasr/Documents/Projects/MokkiNote%20Project/mokkinote/web/src/styles/niannian.css)（严格限定在 `.niannian-theater` 命名空间，零污染主站 `tokens.css` / `components.css`）
+
+### 8.1 视觉气质与色板设计（复刻 `niannian.mp4`）
+
+1. **命名空间绝对隔离**：所有 Token 与样式规则全部封装于 `.niannian-theater` 作用域内，独立于 MokkiNote 主站的浅/深磨砂玻璃（Sage + Peach）系统。
+2. **暗夜琥珀星尘色板**：
+   - 背景基底：`--nn-bg-deep: #070606` / `--nn-bg-stage: #0C0B0A` + 中心极克制暗暖琥珀散景晕光（`--nn-bg-radial-warm`）。
+   - 文字与强调：`--nn-ink-primary: #F4EFE6`（暖象牙）、`--nn-ink-secondary: #A59C8E`（次级暖灰）、`--nn-amber: #D9A76A` / `--nn-amber-bright: #E7BC82`（琥珀金强调）、`--nn-cta-ivory: #F4EFE6` 配 `--nn-cta-ink: #11100E`（亮象牙主 CTA）。
+
+### 8.2 类名契约清单（供 `@frontend` 直接对接）
+
+| 模块 | 核心 CSS 类名 | 交互与状态属性约定 |
+| --- | --- | --- |
+| **剧场根容器** | `.niannian-theater` | 全屏 `100dvh` 暗夜基底、安全区 `env(safe-area-inset-*)`、`:focus-visible` 2px `#D9A76A` 焦点环 |
+| **顶部导航与胶囊** | `.nn-topbar`、`.nn-back-link`、`.nn-brand-title`、`.nn-mode-tabs` / `.nn-mode-tab`、`.nn-view-switcher` / `.nn-view-btn`、`.nn-upload-pill`、`.nn-avatar-btn` / `.nn-avatar-menu` | `.nn-mode-tab` 与 `.nn-view-btn` 通过 `[aria-pressed="true"]` 或 `[data-active="true"]` 激活磨砂亮态 |
+| **空态星尘入口** | `.nn-empty-stage`、`.nn-stardust-ring`、`.nn-empty-heading`、`.nn-btn-ivory`、`.nn-btn-ghost` | 居中微光星尘环 + “今天过得怎么样” +「上传一张照片」/「随便聊聊」 |
+| **三视图画廊** | `.nn-gallery-stage`、`.nn-gallery-corridor` / `.nn-corridor-item`、`.nn-gallery-stack` / `.nn-stack-item`、`.nn-gallery-grid` / `.nn-grid-item`、`.nn-moment-card` | 长廊通过 `data-offset="-2|-1|0|1|2"` 驱动 3D CoverFlow 透视与居中放大；叠影通过 `--nn-stack-idx` 与 `data-active="true"` 驱动斜向层叠与浮起 |
+| **星芒拖放上传卡** | `.nn-drop-card`、`.nn-drop-card-title`、`.nn-drop-card-sub` | 拖入图片悬停态添加 `data-drag-over="true"` 或 `.nn-drop-card--active` 触发琥珀金脉冲边框 |
+| **居中磨砂详情弹卡** | `.nn-modal-backdrop`、`.nn-detail-modal`、`.nn-detail-media`、`.nn-detail-badge`、`.nn-detail-body`、`.nn-detail-title`、`.nn-detail-date` | 桌面左右双栏（左图带页码徽章，右文含标题/日期/气泡摘录/日记预览 + `.nn-btn-ivory`「查看这一天」） |
+| **3D 粒子现场（对话+语音）** | `.nn-particle-stage`、`.nn-particle-canvas-wrap`、`.nn-chat-overlay`、`.nn-chat-stream`、`.nn-bubble-ai`、`.nn-bubble-user`、`.nn-voice-capsule`、`.nn-voice-wave` / `.nn-voice-wave-bar` | 底部渐隐遮罩保证不遮挡中央 WebGL 粒子；录音中设置 `.nn-voice-capsule[data-recording="true"]` 激活琥珀金发光与声波动画 |
+| **电影感衬线体日记** | `.nn-diary-overlay`、`.nn-diary-paper`、`.nn-diary-title`、`.nn-diary-meta`、`.nn-diary-content`、`.nn-diary-actions`、`.nn-saved-badge` | `Noto Serif SC / Songti SC / Georgia` 宽字距标题与暗角渐隐可读性遮罩；支持「保存为私密笔记」与 `.nn-saved-badge` 已保存状态 |
+| **「小念记得」记忆弹窗** | `.nn-memory-modal`、`.nn-memory-header`、`.nn-memory-eyebrow`、`.nn-memory-title`、`.nn-memory-list`、`.nn-memory-item`、`.nn-memory-source`、`.nn-memory-forget-btn`、`.nn-memory-footer`、`.nn-memory-input-row` / `.nn-memory-input` / `.nn-memory-submit` | 记忆条支持 `[data-expanded="true"]` 展开溯源卡片（`来自「...」`、`去看看那天 →`、`.nn-memory-forget-btn`「遗忘 · 让它忘掉」） |
+
+### 8.3 移动端与无障碍保障
+
+- **手机端（`<640px`）**：`.nn-topbar` 自适应双行紧凑排版；长廊自动降级为横向 `scroll-snap-type: x mandatory` 滑动卡片；叠影降级为 2 列网格；详情弹卡转为单栏上下结构（最大 `90dvh`）。
+- **无障碍降级**：完整覆盖 `prefers-reduced-transparency: reduce`、`prefers-contrast: more`、`forced-colors: active`（回退为 `#141312` 实底与清晰边框）及 `prefers-reduced-motion: reduce`（停止星尘呼吸旋转、CoverFlow 弹性位移与声波动画）。

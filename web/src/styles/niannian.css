@@ -1,0 +1,1104 @@
+/* ============================================================================
+ * MokkiNote v1.1.0「念念 (Niannian)」暗夜星尘剧场专属样式表
+ * 严格作用域隔离：所有 Token 与组件类均限定于 `.niannian-theater` 命名空间，
+ * 绝不覆盖或污染 MokkiNote 主站浅/深磨砂玻璃设计系统。
+ * ============================================================================ */
+
+.niannian-theater {
+  /* 1. 暗夜琥珀星尘色彩令牌 */
+  --nn-bg-deep: #070606;
+  --nn-bg-stage: #0c0b0a;
+  --nn-bg-radial-warm: radial-gradient(
+    65% 55% at 50% 42%,
+    rgb(217 167 106 / 0.085) 0%,
+    rgb(112 78 44 / 0.045) 45%,
+    transparent 75%
+  );
+  --nn-surface-glass: rgb(20 18 16 / 0.72);
+  --nn-surface-elevated: rgb(26 23 20 / 0.86);
+  --nn-surface-modal: rgb(22 20 18 / 0.92);
+  --nn-surface-pill: rgb(255 248 238 / 0.07);
+  --nn-surface-pill-active: rgb(244 239 230 / 0.16);
+  --nn-surface-bubble-ai: rgb(18 16 14 / 0.62);
+  --nn-surface-bubble-user: rgb(217 167 106 / 0.16);
+
+  --nn-ink-primary: #f4efe6;     /* 暖象牙正文 */
+  --nn-ink-secondary: #a59c8e;   /* 次级暖灰 */
+  --nn-ink-muted: #766e63;       /* 微弱时间戳 */
+  --nn-amber: #d9a76a;           /* 温润琥珀金主强调 */
+  --nn-amber-bright: #e7bc82;    /* 高亮琥珀金 */
+  --nn-cta-ivory: #f4efe6;       /* 亮象牙白主 CTA 背景 */
+  --nn-cta-ink: #11100e;         /* 亮象牙白按钮深炭字 */
+  --nn-danger: #e57a73;          /* 「遗忘」柔和警示红 */
+
+  --nn-border-subtle: rgb(244 239 230 / 0.10);
+  --nn-border-amber: rgb(217 167 106 / 0.28);
+  --nn-highlight-top: inset 0 1px 0 rgb(255 248 238 / 0.10);
+  --nn-shadow-card: 0 18px 48px rgb(0 0 0 / 0.58);
+  --nn-shadow-modal: 0 28px 80px rgb(0 0 0 / 0.76);
+
+  --nn-font-sans: var(--font-sans, "Inter", "PingFang SC", "Microsoft YaHei", sans-serif);
+  --nn-font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --nn-font-mono: var(--font-mono, "JetBrains Mono", ui-monospace, monospace);
+  --nn-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100svh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background-color: var(--nn-bg-deep);
+  background-image: var(--nn-bg-radial-warm);
+  color: var(--nn-ink-primary);
+  font-family: var(--nn-font-sans);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  isolation: isolate;
+}
+
+.niannian-theater :focus-visible {
+  outline: 2px solid var(--nn-amber);
+  outline-offset: 2px;
+}
+
+.niannian-theater .nn-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * 2. 顶部剧场导航栏 & 模式切换胶囊
+ * ============================================================================ */
+.niannian-theater .nn-topbar {
+  position: relative;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem clamp(1rem, 3vw, 2.25rem);
+}
+
+.niannian-theater .nn-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.niannian-theater .nn-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 36px;
+  padding: 0 0.85rem;
+  border-radius: 9999px;
+  background-color: var(--nn-surface-pill);
+  border: 1px solid var(--nn-border-subtle);
+  color: var(--nn-ink-secondary);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  transition:
+    color 180ms var(--nn-ease),
+    background-color 180ms var(--nn-ease),
+    border-color 180ms var(--nn-ease);
+}
+
+.niannian-theater .nn-back-link:hover {
+  color: var(--nn-ink-primary);
+  background-color: var(--nn-surface-pill-active);
+  border-color: var(--nn-border-amber);
+}
+
+.niannian-theater .nn-brand-title {
+  font-family: var(--nn-font-serif);
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  color: var(--nn-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 顶部中央：对话 / 日记 玻璃切换胶囊 */
+.niannian-theater .nn-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 9999px;
+  background-color: var(--nn-surface-glass);
+  border: 1px solid var(--nn-border-subtle);
+  box-shadow: var(--nn-highlight-top);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.niannian-theater .nn-mode-tab {
+  min-height: 32px;
+  padding: 0.25rem 1.05rem;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  color: var(--nn-ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 180ms var(--nn-ease),
+    background-color 180ms var(--nn-ease);
+}
+
+.niannian-theater .nn-mode-tab:hover {
+  color: var(--nn-ink-primary);
+}
+
+.niannian-theater .nn-mode-tab[aria-pressed="true"],
+.niannian-theater .nn-mode-tab[data-active="true"] {
+  background-color: var(--nn-surface-pill-active);
+  color: var(--nn-ink-primary);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+
+/* 右上角：长廊/叠影/网格 + 上传 + 头像菜单 */
+.niannian-theater .nn-topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.niannian-theater .nn-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border-radius: 9999px;
+  background-color: var(--nn-surface-glass);
+  border: 1px solid var(--nn-border-subtle);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.niannian-theater .nn-view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 30px;
+  padding: 0 0.65rem;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  color: var(--nn-ink-secondary);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    color 160ms var(--nn-ease),
+    background-color 160ms var(--nn-ease);
+}
+
+.niannian-theater .nn-view-btn[aria-pressed="true"],
+.niannian-theater .nn-view-btn[data-active="true"] {
+  background-color: var(--nn-surface-pill-active);
+  color: var(--nn-ink-primary);
+}
+
+.niannian-theater .nn-upload-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid var(--nn-border-amber);
+  background-color: rgb(217 167 106 / 0.14);
+  color: var(--nn-amber-bright);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--nn-ease),
+    transform 180ms var(--nn-ease);
+}
+
+.niannian-theater .nn-upload-pill:hover {
+  background-color: rgb(217 167 106 / 0.24);
+}
+
+.niannian-theater .nn-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 34px;
+  padding: 0 0.65rem 0 0.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--nn-border-subtle);
+  background-color: var(--nn-surface-glass);
+  color: var(--nn-ink-primary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.niannian-theater .nn-avatar-menu {
+  background-color: var(--nn-surface-modal);
+  border: 1px solid var(--nn-border-subtle);
+  box-shadow: var(--nn-shadow-modal), var(--nn-highlight-top);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border-radius: 14px;
+  padding: 0.4rem;
+  color: var(--nn-ink-primary);
+}
+
+/* ============================================================================
+ * 3. 空态星尘入口 (.nn-empty-stage)
+ * ============================================================================ */
+.niannian-theater .nn-empty-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+  text-align: center;
+}
+
+.niannian-theater .nn-stardust-ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin-bottom: 1.5rem;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 40% 35%, rgb(231 188 130 / 0.34), rgb(217 167 106 / 0.12) 48%, transparent 72%);
+  box-shadow:
+    inset 0 0 28px rgb(244 239 230 / 0.12),
+    0 0 42px rgb(217 167 106 / 0.18);
+  animation: nn-stardust-breathe 5.5s ease-in-out infinite;
+}
+
+.niannian-theater .nn-stardust-ring::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 9999px;
+  border: 1px dashed rgb(217 167 106 / 0.25);
+  animation: nn-stardust-spin 36s linear infinite;
+}
+
+.niannian-theater .nn-empty-heading {
+  font-family: var(--nn-font-serif);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--nn-ink-primary);
+  margin: 0 0 0.5rem;
+}
+
+.niannian-theater .nn-empty-sub {
+  color: var(--nn-ink-secondary);
+  font-size: 0.875rem;
+  margin: 0 0 1.75rem;
+}
+
+.niannian-theater .nn-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.niannian-theater .nn-btn-ivory {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  padding: 0.55rem 1.35rem;
+  border-radius: 9999px;
+  border: 0;
+  background-color: var(--nn-cta-ivory);
+  color: var(--nn-cta-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  transition: transform 180ms var(--nn-ease), opacity 180ms var(--nn-ease);
+}
+
+.niannian-theater .nn-btn-ivory:hover {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+.niannian-theater .nn-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  padding: 0.55rem 1.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--nn-border-subtle);
+  background-color: var(--nn-surface-glass);
+  color: var(--nn-ink-primary);
+  font-size: 0.875rem;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition:
+    background-color 180ms var(--nn-ease),
+    border-color 180ms var(--nn-ease);
+}
+
+.niannian-theater .nn-btn-ghost:hover {
+  background-color: var(--nn-surface-pill-active);
+  border-color: var(--nn-border-amber);
+}
+
+@keyframes nn-stardust-breathe {
+  0%, 100% {
+    transform: scale(0.97);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+}
+
+@keyframes nn-stardust-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============================================================================
+ * 4. 三视图画廊与星芒拖放上传卡
+ * ============================================================================ */
+.niannian-theater .nn-gallery-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.75rem clamp(1rem, 3vw, 2.5rem) 1.75rem;
+  overflow: hidden;
+}
+
+/* 通用时刻卡片 */
+.niannian-theater .nn-moment-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--nn-border-subtle);
+  background-color: var(--nn-bg-stage);
+  box-shadow: var(--nn-shadow-card);
+  cursor: pointer;
+  transition:
+    transform 360ms var(--nn-ease),
+    opacity 320ms var(--nn-ease),
+    border-color 220ms var(--nn-ease),
+    filter 320ms var(--nn-ease);
+}
+
+.niannian-theater .nn-moment-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.niannian-theater .nn-moment-card-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgb(7 6 6 / 0.86) 0%,
+    rgb(7 6 6 / 0.25) 40%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+.niannian-theater .nn-moment-card-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+/* 4.1 长廊（3D CoverFlow 立体透视） */
+.niannian-theater .nn-gallery-corridor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: clamp(320px, 56vh, 520px);
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+
+.niannian-theater .nn-corridor-item {
+  position: absolute;
+  width: clamp(230px, 28vw, 350px);
+  aspect-ratio: 4 / 5;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.niannian-theater .nn-corridor-item[data-offset="0"] {
+  z-index: 10;
+  transform: translate3d(0, 0, 60px) scale(1.04);
+  border-color: var(--nn-border-amber);
+  opacity: 1;
+}
+
+.niannian-theater .nn-corridor-item[data-offset="-1"] {
+  z-index: 7;
+  transform: translate3d(-112%, 0, -90px) rotateY(18deg) scale(0.86);
+  opacity: 0.72;
+  filter: brightness(0.76);
+}
+
+.niannian-theater .nn-corridor-item[data-offset="1"] {
+  z-index: 7;
+  transform: translate3d(112%, 0, -90px) rotateY(-18deg) scale(0.86);
+  opacity: 0.72;
+  filter: brightness(0.76);
+}
+
+.niannian-theater .nn-corridor-item[data-offset="-2"] {
+  z-index: 4;
+  transform: translate3d(-205%, 0, -200px) rotateY(26deg) scale(0.74);
+  opacity: 0.42;
+  filter: brightness(0.55);
+}
+
+.niannian-theater .nn-corridor-item[data-offset="2"] {
+  z-index: 4;
+  transform: translate3d(205%, 0, -200px) rotateY(-26deg) scale(0.74);
+  opacity: 0.42;
+  filter: brightness(0.55);
+}
+
+/* 4.2 叠影（斜向景深层叠卡片） */
+.niannian-theater .nn-gallery-stack {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 2rem 3rem;
+  min-height: clamp(320px, 56vh, 520px);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(217 167 106 / 0.3) transparent;
+}
+
+.niannian-theater .nn-stack-item {
+  flex: 0 0 clamp(210px, 22vw, 290px);
+  aspect-ratio: 4 / 5;
+  margin-left: -4.5rem;
+  transform: translateY(calc(var(--nn-stack-idx, 0) * -4px)) rotate(-2.5deg) scale(0.95);
+  box-shadow: -12px 16px 40px rgb(0 0 0 / 0.65);
+}
+
+.niannian-theater .nn-stack-item:first-child {
+  margin-left: 0;
+}
+
+.niannian-theater .nn-stack-item:hover,
+.niannian-theater .nn-stack-item[data-active="true"] {
+  z-index: 20;
+  transform: translateY(-16px) rotate(0deg) scale(1.04);
+  border-color: var(--nn-border-amber);
+}
+
+/* 4.3 网格（优雅相册网格） */
+.niannian-theater .nn-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.125rem;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.5rem 0 2rem;
+}
+
+.niannian-theater .nn-grid-item {
+  aspect-ratio: 4 / 5;
+}
+
+.niannian-theater .nn-grid-item:hover {
+  transform: translateY(-4px);
+  border-color: var(--nn-border-amber);
+}
+
+/* 4.4 星芒虚线拖放上传卡 (.nn-drop-card) */
+.niannian-theater .nn-drop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 1.5rem;
+  border-radius: 14px;
+  border: 1px dashed rgb(217 167 106 / 0.42);
+  background: radial-gradient(circle at 50% 45%, rgb(217 167 106 / 0.08), rgb(14 13 12 / 0.86));
+  color: var(--nn-ink-secondary);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 200ms var(--nn-ease),
+    background-color 200ms var(--nn-ease),
+    transform 200ms var(--nn-ease),
+    box-shadow 200ms var(--nn-ease);
+}
+
+.niannian-theater .nn-drop-card:hover,
+.niannian-theater .nn-drop-card[data-drag-over="true"],
+.niannian-theater .nn-drop-card--active {
+  border-color: var(--nn-amber-bright);
+  border-style: solid;
+  color: var(--nn-ink-primary);
+  box-shadow:
+    0 0 0 1px rgb(217 167 106 / 0.35),
+    0 0 36px rgb(217 167 106 / 0.22);
+  transform: scale(1.02);
+}
+
+.niannian-theater .nn-drop-card-title {
+  font-family: var(--nn-font-serif);
+  font-size: 1rem;
+  color: var(--nn-ink-primary);
+}
+
+.niannian-theater .nn-drop-card-sub {
+  font-size: 0.75rem;
+  color: var(--nn-ink-secondary);
+}
+
+/* ============================================================================
+ * 5. 居中磨砂详情弹卡 (.nn-detail-modal)
+ * ============================================================================ */
+.niannian-theater .nn-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background-color: rgb(5 4 4 / 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.niannian-theater .nn-detail-modal {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  width: 100%;
+  max-width: 920px;
+  max-height: min(86vh, 640px);
+  overflow: hidden;
+  border-radius: 20px;
+  background-color: var(--nn-surface-modal);
+  border: 1px solid var(--nn-border-subtle);
+  box-shadow: var(--nn-shadow-modal), var(--nn-highlight-top);
+  -webkit-backdrop-filter: blur(26px) saturate(120%);
+  backdrop-filter: blur(26px) saturate(120%);
+}
+
+.niannian-theater .nn-detail-media {
+  position: relative;
+  background-color: var(--nn-bg-deep);
+  min-height: 260px;
+  overflow: hidden;
+}
+
+.niannian-theater .nn-detail-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.niannian-theater .nn-detail-badge {
+  position: absolute;
+  left: 0.9rem;
+  bottom: 0.9rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  background-color: rgb(12 11 10 / 0.76);
+  border: 1px solid var(--nn-border-subtle);
+  color: var(--nn-ink-secondary);
+  font-family: var(--nn-font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.niannian-theater .nn-detail-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem 1.65rem;
+  overflow-y: auto;
+}
+
+.niannian-theater .nn-detail-title {
+  font-family: var(--nn-font-serif);
+  font-size: 1.375rem;
+  line-height: 1.35;
+  color: var(--nn-ink-primary);
+  margin: 0;
+}
+
+.niannian-theater .nn-detail-date {
+  font-size: 0.78rem;
+  color: var(--nn-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * 6. 3D 粒子现场浮层：轻盈气泡 + 语音声波胶囊 + 电影感衬线日记
+ * ============================================================================ */
+.niannian-theater .nn-particle-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: calc(100dvh - 76px);
+  overflow: hidden;
+}
+
+.niannian-theater .nn-particle-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* 对话气泡叠层：底部微暗渐隐，中央粒子区不遮挡 */
+.niannian-theater .nn-chat-overlay {
+  position: absolute;
+  inset-x: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 3.5rem clamp(1rem, 4vw, 2.5rem) max(1.25rem, env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(
+    to top,
+    rgb(7 6 6 / 0.90) 0%,
+    rgb(7 6 6 / 0.62) 48%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.niannian-theater .nn-chat-stream {
+  width: 100%;
+  max-width: 680px;
+  max-height: 36vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  pointer-events: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(244 239 230 / 0.2) transparent;
+}
+
+.niannian-theater .nn-bubble-ai,
+.niannian-theater .nn-bubble-user {
+  max-width: min(84%, 540px);
+  padding: 0.55rem 0.9rem;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.niannian-theater .nn-bubble-ai {
+  align-self: flex-start;
+  background-color: var(--nn-surface-bubble-ai);
+  border: 1px solid var(--nn-border-subtle);
+  color: var(--nn-ink-primary);
+}
+
+.niannian-theater .nn-bubble-user {
+  align-self: flex-end;
+  background-color: var(--nn-surface-bubble-user);
+  border: 1px solid var(--nn-border-amber);
+  color: var(--nn-ink-primary);
+}
+
+/* 语音声波曲线与打字切换胶囊 */
+.niannian-theater .nn-voice-capsule {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 9999px;
+  background-color: var(--nn-surface-elevated);
+  border: 1px solid var(--nn-border-subtle);
+  box-shadow: var(--nn-shadow-card), var(--nn-highlight-top);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+.niannian-theater .nn-voice-capsule[data-recording="true"] {
+  border-color: var(--nn-amber-bright);
+  box-shadow: 0 0 28px rgb(217 167 106 / 0.25);
+}
+
+.niannian-theater .nn-voice-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 0.4rem;
+}
+
+.niannian-theater .nn-voice-wave-bar {
+  width: 3px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--nn-amber-bright);
+  animation: nn-wave-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes nn-wave-pulse {
+  from {
+    transform: scaleY(0.45);
+    opacity: 0.65;
+  }
+  to {
+    transform: scaleY(2.2);
+    opacity: 1;
+  }
+}
+
+/* 电影感衬线体日记浮层 (.nn-diary-overlay) */
+.niannian-theater .nn-diary-overlay {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100dvh - 84px);
+  padding: 2.5rem clamp(1.25rem, 5vw, 4rem) 4rem;
+  background: radial-gradient(
+    ellipse 72% 68% at 50% 50%,
+    rgb(7 6 6 / 0.72) 0%,
+    rgb(7 6 6 / 0.42) 58%,
+    rgb(7 6 6 / 0.16) 100%
+  );
+}
+
+.niannian-theater .nn-diary-paper {
+  width: 100%;
+  max-width: 720px;
+  text-align: center;
+  font-family: var(--nn-font-serif);
+}
+
+.niannian-theater .nn-diary-title {
+  font-size: clamp(1.5rem, 3.2vw, 2.25rem);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: var(--nn-ink-primary);
+  margin: 0 0 0.5rem;
+  text-shadow: 0 2px 16px rgb(0 0 0 / 0.7);
+}
+
+.niannian-theater .nn-diary-meta {
+  font-family: var(--nn-font-sans);
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  color: var(--nn-ink-secondary);
+  margin-bottom: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.niannian-theater .nn-diary-content {
+  text-align: left;
+  font-size: clamp(0.95rem, 1.3vw, 1.0625rem);
+  line-height: 1.95;
+  color: rgb(244 239 230 / 0.92);
+  white-space: pre-wrap;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.85);
+}
+
+.niannian-theater .nn-diary-actions {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.niannian-theater .nn-saved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(125 181 135 / 0.35);
+  background-color: rgb(125 181 135 / 0.14);
+  color: #a9d9b1;
+  font-size: 0.8125rem;
+}
+
+/* ============================================================================
+ * 7. 「小念记得」暗金磨砂记忆弹窗 (.nn-memory-modal)
+ * ============================================================================ */
+.niannian-theater .nn-memory-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  max-height: min(86vh, 740px);
+  overflow: hidden;
+  border-radius: 20px;
+  background-color: var(--nn-surface-modal);
+  border: 1px solid var(--nn-border-amber);
+  box-shadow: var(--nn-shadow-modal), var(--nn-highlight-top);
+  -webkit-backdrop-filter: blur(28px) saturate(120%);
+  backdrop-filter: blur(28px) saturate(120%);
+}
+
+.niannian-theater .nn-memory-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.35rem 1.5rem 1rem;
+  border-bottom: 1px solid var(--nn-border-subtle);
+}
+
+.niannian-theater .nn-memory-eyebrow {
+  font-family: var(--nn-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nn-amber);
+}
+
+.niannian-theater .nn-memory-title {
+  font-family: var(--nn-font-serif);
+  font-size: 1.25rem;
+  color: var(--nn-ink-primary);
+  margin: 0.25rem 0 0;
+}
+
+.niannian-theater .nn-memory-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.9rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.niannian-theater .nn-memory-item {
+  border-radius: 12px;
+  border: 1px solid var(--nn-border-subtle);
+  background-color: rgb(255 248 238 / 0.03);
+  padding: 0.8rem 0.95rem;
+  transition: border-color 180ms var(--nn-ease), background-color 180ms var(--nn-ease);
+}
+
+.niannian-theater .nn-memory-item[data-expanded="true"] {
+  border-color: var(--nn-border-amber);
+  background-color: rgb(217 167 106 / 0.06);
+}
+
+.niannian-theater .nn-memory-source {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  background-color: rgb(7 6 6 / 0.55);
+  border: 1px solid var(--nn-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.niannian-theater .nn-memory-forget-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(229 122 115 / 0.36);
+  background-color: rgb(229 122 115 / 0.12);
+  color: var(--nn-danger);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.niannian-theater .nn-memory-forget-btn:hover {
+  background-color: rgb(229 122 115 / 0.22);
+}
+
+.niannian-theater .nn-memory-footer {
+  padding: 0.95rem 1.5rem 1.15rem;
+  border-top: 1px solid var(--nn-border-subtle);
+  background-color: rgb(12 11 10 / 0.65);
+}
+
+.niannian-theater .nn-memory-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid var(--nn-border-subtle);
+  background-color: rgb(255 248 238 / 0.05);
+}
+
+.niannian-theater .nn-memory-input-row:focus-within {
+  border-color: var(--nn-amber);
+}
+
+.niannian-theater .nn-memory-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nn-ink-primary);
+  font-size: 0.875rem;
+}
+
+.niannian-theater .nn-memory-input:focus {
+  outline: none;
+}
+
+.niannian-theater .nn-memory-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 0;
+  background-color: var(--nn-amber);
+  color: var(--nn-cta-ink);
+  cursor: pointer;
+}
+
+/* ============================================================================
+ * 8. 移动端 <640px 响应式适配与安全区
+ * ============================================================================ */
+@media (max-width: 639px) {
+  .niannian-theater .nn-topbar {
+    grid-template-columns: 1fr auto;
+    row-gap: 0.65rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .niannian-theater .nn-mode-tabs {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .niannian-theater .nn-gallery-corridor {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 0.9rem;
+    padding: 0 1.25rem;
+    perspective: none;
+  }
+
+  .niannian-theater .nn-corridor-item {
+    position: relative;
+    flex: 0 0 78vw;
+    scroll-snap-align: center;
+    transform: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+  }
+
+  .niannian-theater .nn-gallery-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 0.5rem 0 1.5rem;
+  }
+
+  .niannian-theater .nn-stack-item {
+    margin-left: 0;
+    transform: none !important;
+  }
+
+  .niannian-theater .nn-detail-modal {
+    grid-template-columns: 1fr;
+    max-height: 90dvh;
+    border-radius: 18px;
+  }
+
+  .niannian-theater .nn-detail-media {
+    max-height: 36vh;
+  }
+
+  .niannian-theater .nn-chat-stream {
+    max-height: 32vh;
+  }
+
+  .niannian-theater .nn-diary-title {
+    letter-spacing: 0.12em;
+  }
+}
+
+/* ============================================================================
+ * 9. 无障碍与低功耗降级（Reduced Motion / Transparency / High Contrast）
+ * ============================================================================ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .niannian-theater .nn-mode-tabs,
+  .niannian-theater .nn-view-switcher,
+  .niannian-theater .nn-avatar-btn,
+  .niannian-theater .nn-avatar-menu,
+  .niannian-theater .nn-btn-ghost,
+  .niannian-theater .nn-detail-modal,
+  .niannian-theater .nn-bubble-ai,
+  .niannian-theater .nn-bubble-user,
+  .niannian-theater .nn-voice-capsule,
+  .niannian-theater .nn-memory-modal {
+    background-color: #141312;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--nn-amber);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .niannian-theater *,
+  .niannian-theater *::before,
+  .niannian-theater *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

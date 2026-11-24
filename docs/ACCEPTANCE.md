@@ -22,7 +22,8 @@
 - [x] **Phase 2 & 3**：7 份设计文档定稿并交叉评审闭合 B1–B4 & M1–M8，临时 Claude 顾问结束协作（`DEC-010`），用户批准总体设计与方案 A 工具链（`DEC-011`），提交 `967aaa6`。
 - [x] **Phase 4（M1–M3）**：独立实现 SQLCipher 4 底座、认证/2FA、笔记/Markdown 编辑器/附件与 S9 加密开关/思维导图/多设备同步、`mymemos` 迁移引擎（含授权协同 Codex `gpt-6.2-sol` `high` `DEC-012`）与 Web 5 步向导，本地提交 `c94cbc8` / `7c182d4` / `0699117`。
 - [x] **Phase 5**：全链路回环 HTTP E2E + 裸机灾难恢复演练（`tests/phase5_e2e`）+ **真实 `old/mymemos 0.28.1` 二进制生成真库端到端演练（`TestRealMymemosBinaryDrill_StartGenerateMigrateAndVerify`）** + 16/16 Go 包 `-race` + 11/11 Web 测试（31/31 用例）+ `vite build` 全部实测通过。
-- [x] **Phase 6**：16 份核心文档齐备（含 `DEPLOYMENT.md`、`BACKUP_RESTORE.md`、`RELEASE_NOTES.md`），版本号升至 `1.0.0`，架构师最终签核通过。
+- [x] **Phase 6**：16 份核心文档齐备（含 `DEPLOYMENT.md`、`BACKUP_RESTORE.md`、`RELEASE_NOTES.md`），版本号升至 `1.0.0`，架构师最终签核通过并已推送 `origin/main`（`db29c1e`）。
+- [x] **v1.1.0「念念」专题里程碑（DEC-014）**：独立实现 `0002_niannian.sql`、BYOK 加密多模态 AI/Whisper + SSRF `netguard`、Three.js 3D 照片粒子画布、三视图画廊、方案 A 实时声波语音、可溯源「小念记得」长期记忆与幂等转私密笔记，由 `qa`（`Gemini 4 Carbon (High)`）独立验收 **19/19 Go 包 `-race` + 15/15 Web 文件（38/38 用例）全绿签核通过**。
 
 ---
 

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hidxt/mokkinote/internal/ai"
 	"github.com/hidxt/mokkinote/internal/attachments"
 	"github.com/hidxt/mokkinote/internal/auth"
 	"github.com/hidxt/mokkinote/internal/config"
@@ -23,6 +24,7 @@ import (
 	"github.com/hidxt/mokkinote/internal/httpapi"
 	"github.com/hidxt/mokkinote/internal/migration"
 	"github.com/hidxt/mokkinote/internal/mindmaps"
+	"github.com/hidxt/mokkinote/internal/niannian"
 	"github.com/hidxt/mokkinote/internal/notes"
 	msync "github.com/hidxt/mokkinote/internal/sync"
 )
@@ -148,6 +150,10 @@ func runServe(args []string) error {
 	}
 	defer migSvc.Wait()
 
+	// Initialize v1.1.0 BYOK AI (strictly production SSRF netguard: allowLoopbackForTest=false) and Niannian workspace.
+	aiSvc := ai.NewService(store, &unlocked, false)
+	niannianSvc := niannian.NewService(store, aiSvc, attSvc, notesSvc, syncSvc.Hub(), nil)
+
 	staticDir := strings.TrimSpace(os.Getenv("MOKKINOTE_STATIC_DIR"))
 	if staticDir == "" {
 		if info, err := os.Stat("./web/dist"); err == nil && info.IsDir() {
@@ -161,6 +167,8 @@ func runServe(args []string) error {
 		Attachments: attSvc,
 		Mindmaps:    mmSvc,
 		Migration:   migSvc,
+		AI:          aiSvc,
+		Niannian:    niannianSvc,
 		StaticDir:   staticDir,
 	}, logger)
 	httpSrv := &http.Server{
